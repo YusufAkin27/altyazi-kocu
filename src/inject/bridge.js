@@ -412,8 +412,11 @@
   function post(msg) {
     let origin = "*";
     try {
-      const o = win.location.origin;
-      if (o && o !== "null" && !o.startsWith("file:")) origin = o;
+      // win.origin belgenin GERÇEK kaynağıdır. location.origin sandbox'lı iframe'de adresin kaynağını
+      // verir ama belge opak ("null") kaynaklıdır: o hedefle gönderilen mesaj hata fırlatmadan,
+      // yalnızca konsola hata yazarak düşer ve content script track'leri hiç almaz.
+      const o = win.origin;
+      if (typeof o === "string" && o && o !== "null" && !o.startsWith("file:")) origin = o;
     } catch (_) {}
     try {
       nativePostMessage.call(win, msg, origin);

@@ -1,0 +1,143 @@
+/* Hesap sayfası — yalnızca düzen. Renk, yarıçap, boşluk ve bileşenler ../shared/ui.css içinde. */
+
+.acc-view { margin-top: var(--s7); }
+.acc-notice { margin-top: var(--s6); }
+.acc-notice + .acc-view { margin-top: var(--s5); }
+.acc-first { margin-top: 0; }
+.acc-p { margin-top: var(--s3); max-width: 62ch; }
+.acc-p strong { color: var(--text); }
+.acc-email { overflow-wrap: anywhere; }
+.acc-value { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Giriş / kayıt: tek sütun, okunaklı genişlik */
+.acc-card { max-width: 420px; }
+.acc-card > h2 { font-size: var(--fs-xl); }
+/* Görünüm değişince odak başlığa taşınır (ekran okuyucu için); başlık etkileşimli olmadığından halka çizilmez. */
+.acc-card > h2[tabindex="-1"]:focus { outline: 0; }
+.acc-card > .tabs { margin-bottom: var(--s5); }
+.acc-form { display: flex; flex-direction: column; gap: var(--s4); }
+.acc-form[hidden] { display: none; }
+.acc-form > h2 + .acc-p, .acc-form > .acc-p { margin-top: calc(-1 * var(--s2)); }
+.acc-field { display: flex; flex-direction: column; gap: 6px; }
+.acc-field > label { font-size: var(--fs-sm); font-weight: 600; }
+.acc-field .field { min-height: 42px; font-size: 15px; }
+.acc-field .field[aria-invalid="true"] { border-color: var(--danger); }
+
+.acc-password { position: relative; display: flex; }
+.acc-password .field { padding-right: 76px; }
+.acc-reveal {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  min-width: 62px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+}
+.acc-reveal:active { transform: translateY(-50%); }
+
+.acc-strength { display: flex; align-items: center; gap: var(--s3); min-height: 20px; }
+.acc-strength .meter { flex: none; width: 96px; }
+.acc-strength-text { color: var(--text-muted); font-size: var(--fs-sm); }
+.acc-strength[data-level="1"] .meter-fill { background: var(--danger); }
+.acc-strength[data-level="2"] .meter-fill { background: var(--warning); }
+.acc-strength[data-level="3"] .meter-fill,
+.acc-strength[data-level="4"] .meter-fill { background: var(--success); }
+
+.acc-error {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+[data-theme="dark"] .acc-error { color: var(--text); }
+.acc-under { font-size: var(--fs-sm); }
+.acc-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.acc-linkbtn:hover { text-decoration-thickness: 2px; }
+.acc-linkbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+
+.acc-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.acc-code { max-width: 180px; font-family: var(--font-mono); font-size: 17px; letter-spacing: 0.14em; }
+.acc-inline { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.acc-inline .field { flex: 1 1 140px; }
+.acc-code-form { padding-top: var(--s4); border-top: 1px solid var(--border); }
+.acc-code-form .acc-error { margin-top: var(--s3); }
+
+/* Hesabın sağladıkları: kısa, sakin liste */
+.acc-points {
+  max-width: 420px;
+  margin-top: var(--s7);
+  padding: var(--s4) 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.acc-points li { display: flex; gap: var(--s2); padding: 3px 0; }
+.acc-points .icon { flex: none; margin-top: 2px; color: var(--success); }
+
+/* Kurulum adımları */
+.acc-steps { max-width: 62ch; margin-top: var(--s4); padding: 0; list-style: none; counter-reset: step; }
+.acc-steps li { display: flex; gap: var(--s3); padding: var(--s2) 0; counter-increment: step; }
+.acc-steps li::before {
+  content: counter(step);
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-inset);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  line-height: 24px;
+  text-align: center;
+}
+.acc-view code {
+  padding: 1px 5px;
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+  font: 0.92em var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.acc-form > .acc-merge-stats { margin-top: 0; }
+.acc-form > .acc-merge-stats ~ .acc-p { margin-top: 0; }
+
+/* Pencereler (çıkış, hesap silme): ui.css .dialog üzerine form düzeni */
+.acc-dialog { width: min(440px, calc(100vw - 32px)); }
+.acc-dialog form { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s4); }
+.acc-dialog .dialog-actions { margin-top: var(--s2); }
+.acc-choice { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: 0; border: 0; }
+.acc-choice legend { padding: 0; margin-bottom: var(--s2); font-size: var(--fs-sm); font-weight: 600; }
+.acc-choice label, .acc-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.acc-choice label:has(input:checked) { border-color: var(--accent-border); background: var(--accent-soft); }
+.acc-choice input, .acc-check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--switch-on); }
+.acc-choice strong { display: block; font-weight: 600; }
+.acc-choice small { display: block; color: var(--text-muted); font-size: var(--fs-sm); }
+.acc-check { border: 0; padding: 0; font-size: var(--fs-sm); }
+
+/* Giriş zorunluyken yalnızca Hesap ve Yardım açıktır; diğer bağlantılar zaten buraya döner. */
+body[data-gated] .app-link:not([aria-current="page"]):not([href*="/help/"]) { opacity: 0.45; }
+
+@media (max-width: 560px) {
+  .acc-card, .acc-points { max-width: none; }
+  .acc-actions .btn { flex: 1 1 auto; }
+}

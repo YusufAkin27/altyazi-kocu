@@ -9,7 +9,7 @@ html { scroll-behavior: smooth; scroll-padding-top: var(--s5); }
   gap: 0 var(--s8);
   align-items: start;
 }
-.help-body { grid-column: 1; grid-row: 1; min-width: 0; max-width: 700px; }
+.help-body { grid-column: 1; grid-row: 1; min-width: 0; max-width: 760px; }
 .help-toc {
   grid-column: 2;
   grid-row: 1;
@@ -26,23 +26,29 @@ html { scroll-behavior: smooth; scroll-padding-top: var(--s5); }
 
 .help-body h2 { font-size: var(--fs-xl); }
 .section-lead { margin-top: var(--s2); color: var(--text-muted); }
-.help-body .table, .help-body .legend, .help-body .defs, .help-body .note { margin-top: var(--s4); }
+.help-body .table, .help-body .defs, .help-body .note { margin-top: var(--s4); }
 .help-body .table td:first-child { width: 34%; font-weight: 500; }
 #kisayollar .table td:first-child { width: 130px; white-space: nowrap; }
 
+/* Nasıl çalışır: her adım metin + canlı sahne. Sıra numarası gerçek bir sıradır. */
 .howto { margin-top: var(--s4); counter-reset: step; }
-.howto li {
+.howto .step {
   counter-increment: step;
   position: relative;
-  padding: var(--s4) 0 var(--s4) 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  gap: var(--s4) var(--s6);
+  align-items: start;
+  padding: var(--s6) 0;
   border-top: 1px solid var(--border);
 }
-.howto li:last-child { border-bottom: 1px solid var(--border); }
-.howto li::before {
+.howto .step:last-child { border-bottom: 1px solid var(--border); }
+.step-text { min-width: 0; padding-left: 44px; }
+.step-text::before {
   content: counter(step);
   position: absolute;
   left: 0;
-  top: 14px;
+  top: calc(var(--s6) - 3px);
   width: 28px; height: 28px;
   border-radius: 50%;
   background: var(--accent-soft);
@@ -50,8 +56,14 @@ html { scroll-behavior: smooth; scroll-padding-top: var(--s5); }
   font-weight: 650;
   line-height: 28px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
-.howto p { margin-top: 2px; color: var(--text-muted); line-height: 1.7; }
+.step-text h3 { font-size: var(--fs-lg); }
+.step-text p { margin-top: var(--s2); color: var(--text-muted); line-height: 1.65; }
+.step-text strong { color: var(--text); }
+.step-scene { min-width: 0; }
+.help-scene { max-width: 420px; margin-top: var(--s4); }
+.help-scene--wide { max-width: none; }
 
 .defs > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--s1) var(--s5); padding: var(--s3) 0; border-top: 1px solid var(--border); }
 .defs > div:last-child { border-bottom: 1px solid var(--border); }
@@ -61,6 +73,11 @@ html { scroll-behavior: smooth; scroll-padding-top: var(--s5); }
 .bullets { margin-top: var(--s3); padding-left: 18px; list-style: disc; color: var(--text-muted); }
 .bullets li + li { margin-top: var(--s2); }
 .bullets strong { color: var(--text); }
+
+@media (max-width: 1180px) {
+  .howto .step { grid-template-columns: minmax(0, 1fr); }
+  .step-scene { max-width: 460px; padding-left: 44px; }
+}
 
 @media (max-width: 1000px) {
   .help { display: block; }
@@ -80,7 +97,7 @@ html { scroll-behavior: smooth; scroll-padding-top: var(--s5); }
 }
 
 @media (max-width: 560px) {
+  .step-scene { padding-left: 0; }
   .defs > div { grid-template-columns: minmax(0, 1fr); }
   .help-body .table td:first-child, #kisayollar .table td:first-child { width: 100%; color: var(--text); white-space: normal; }
-  .howto li { padding-left: 40px; }
 }

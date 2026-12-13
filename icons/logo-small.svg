@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="Altyazı Koçu">
+  <!-- 16 ve 32 px için sadeleştirilmiş çizim: piksel ızgarasına oturur, alt vurgu yok. -->
+  <rect x="0.5" y="0.5" width="15" height="15" rx="3.5" fill="#1b1e23" stroke="#ffffff" stroke-opacity="0.24"/>
+  <rect x="2" y="5" width="4" height="3" rx="1" fill="#ffffff"/>
+  <rect x="7" y="5" width="4" height="3" rx="1" fill="#f2b84b"/>
+  <rect x="12" y="5" width="2" height="3" rx="1" fill="#ffffff"/>
+  <rect x="4" y="10" width="8" height="2" rx="1" fill="#ffffff" fill-opacity="0.6"/>
+</svg>

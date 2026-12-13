@@ -84,7 +84,7 @@
     }
 
     const list = optionList(options, reverse ? api.langOf(w) : "", (opt) => {
-      const result = api.record(w, opt.correct);
+      const result = api.record(w, opt.correct, { game: "choice" });
       api.feedback({
         kind: opt.correct ? "ok" : "bad", word: w, result,
         say: opt.correct ? "" : `Doğru cevap: ${reverse ? w.word : str(w.translation)}`
@@ -137,7 +137,7 @@
 
     const list = optionList(options, api.langOf(w), (opt) => {
       sentence.fill();
-      const result = api.record(w, opt.correct);
+      const result = api.record(w, opt.correct, { game: "cloze" });
       api.feedback({
         kind: opt.correct ? "ok" : "bad", word: w, result,
         say: opt.correct ? "" : `Doğru cevap: ${w.word}`
@@ -158,6 +158,7 @@
     desc: "Dört seçenekten doğru çeviriyi (ya da kelimeyi) bul. İki yön karışık gelir.",
     keys: ["1–4"],
     min: 1,
+    skill: "recognize",
     requires: needsFour,
     usable: () => true,
     mount: mountChoice
@@ -170,11 +171,12 @@
     desc: "Kelimeyi kaydettiğin cümledeki boşluğa doğru kelimeyi yerleştir.",
     keys: ["1–4"],
     min: 1,
+    skill: "context",
     requires: needsFour,
     emptyReason: "Cümlesiyle kaydedilmiş kelime yok.",
     usable: (w) => core.clozeParts(w.sentence, w.word) !== null,
     mount: mountCloze
   });
 
-  AK.study.parts = { sentenceNode, prompt };
+  AK.study.parts = Object.assign(AK.study.parts ?? {}, { sentenceNode, prompt, optionList, needsFour });
 })();

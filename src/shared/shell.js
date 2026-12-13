@@ -42,7 +42,9 @@
     list: ["M8 6h13M8 12h13M8 18h13", "M3 6h.01M3 12h.01M3 18h.01"],
     cloze: ["M3 7h18", "M3 12h5M16 12h5", "M3 17h12", [ "rect", { x: 10, y: 10, width: 4, height: 4, rx: 1 } ]],
     clock: [["circle", { cx: 12, cy: 12, r: 10 }], "M12 6v6l4 2"],
-    lightbulb: ["M9 18h6", "M10 22h4", "M15.1 14a5 5 0 1 0-6.2 0c.6.5.9 1.2 1 2h4.2c.1-.8.4-1.5 1-2z"]
+    lightbulb: ["M9 18h6", "M10 22h4", "M15.1 14a5 5 0 1 0-6.2 0c.6.5.9 1.2 1 2h4.2c.1-.8.4-1.5 1-2z"],
+    // Hesap (0.22)
+    user: [["circle", { cx: 12, cy: 8, r: 4 }], "M4 21a8 8 0 0 1 16 0"]
   };
 
   function svg(size, children, attrs = {}) {
@@ -66,19 +68,98 @@
     return wrap;
   }
 
-  // Marka simgesi: koyu karo üstünde iki altyazı satırı (orijinal + kehribar çeviri).
-  function brandMark(size = 26) {
-    return svg(size, [
-      shape("rect", { x: 1, y: 1, width: 22, height: 22, rx: 5, fill: "var(--brand-tile)" }),
-      shape("rect", { x: 5, y: 9.5, width: 14, height: 2.2, rx: 1.1, fill: "#ffffff" }),
-      shape("rect", { x: 7.5, y: 13.8, width: 9, height: 2.2, rx: 1.1, fill: "#f2b84b" })
-    ]);
+  // Marka işareti (icons/logo.svg ile aynı çizim, 24'lük ızgarada): film karesinin alt yarısında iki
+  // satırlı altyazı; üst satırın ortadaki kelimesi işaretli (kehribar + alt vurgu), alt satır soluk çeviri.
+  // opts.draw: çizgiler sırayla belirir (imza hareketi; bir kez oynar, bkz. ui.css .logo-mark--draw).
+  function brandMark(size = 26, opts = {}) {
+    const small = size < 22; // küçük boyutta alt vurgu çizilmez (logo-small.svg)
+    const parts = [
+      shape("rect", { x: 0.75, y: 0.75, width: 22.5, height: 22.5, rx: 5.25, fill: "var(--brand-tile)" }),
+      shape("rect", { class: "logo-l logo-l1", x: 3.4, y: 10.3, width: 5.6, height: 2.1, rx: 1.05, fill: "#ffffff" }),
+      shape("rect", { class: "logo-l logo-l2", x: 9.9, y: 10.3, width: 5.6, height: 2.1, rx: 1.05, fill: "#f2b84b" }),
+      shape("rect", { class: "logo-l logo-l3", x: 16.4, y: 10.3, width: 4.2, height: 2.1, rx: 1.05, fill: "#ffffff" })
+    ];
+    if (!small) parts.push(shape("rect", { class: "logo-l logo-l4", x: 9.9, y: 13.3, width: 5.6, height: 0.8, rx: 0.4, fill: "#f2b84b" }));
+    parts.push(shape("rect", { class: "logo-l logo-l5", x: 6.4, y: small ? 14.4 : 15.9, width: 11.2, height: 1.9, rx: 0.95, fill: "#ffffff", "fill-opacity": 0.5 }));
+    const mark = svg(size, parts, { class: "logo-mark" + (opts.draw ? " logo-mark--draw" : "") });
+    // İmza hareketi bitince sınıf kalkar: yeniden boyama ya da görünürlük değişimi onu bir daha oynatmaz.
+    if (opts.draw) setTimeout(() => mark.classList.remove("logo-mark--draw"), 900);
+    return mark;
+  }
+
+  /* ---------- hareket yardımcıları (0.23) ---------- */
+
+  const reduceMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: false };
+
+  // Kayan seçim göstergesi: .seg (aria-pressed) ve .tabs (aria-selected ya da radio) için.
+  // Gösterge yalnızca transform ile kayar; genişliği anında değişir. Kap gizliyken ölçülemez,
+  // görünür olunca (ResizeObserver) yeniden yerleşir.
+  function slide(box) {
+    if (!box || box.dataset.slide) return;
+    box.dataset.slide = "1";
+    // Gösterge kabın ::before'udur (DOM'a öğe eklenmez; çocukları dolaşan kodlar etkilenmez).
+    const current = () => box.querySelector(':scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > .tab:has(input:checked)');
+    const place = () => {
+      const on = current();
+      if (!on || !on.offsetWidth) return box.classList.remove("has-ind", "ind-ready");
+      box.style.setProperty("--ind-x", on.offsetLeft + "px");
+      box.style.setProperty("--ind-w", on.offsetWidth + "px");
+      if (!box.classList.contains("has-ind")) {
+        box.classList.add("has-ind");
+        // İlk yerleşim hareketsiz; geçiş bir sonraki karede açılır.
+        requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("ind-ready")));
+      }
+    };
+    new MutationObserver(place).observe(box, { attributes: true, subtree: true, attributeFilter: ["aria-pressed", "aria-selected"] });
+    box.addEventListener("change", place);
+    if (typeof ResizeObserver === "function") new ResizeObserver(place).observe(box);
+    place();
+  }
+
+  // Sayı kısa bir sayaçla hedefe gider (≤ 320 ms). Metin dışı ya da hareket azaltmada anında yazar.
+  function count(node, to, format = String) {
+    const target = Number(to);
+    // İlk yazım anında yapılır; sayaç yalnızca sonraki değişimlerde oynar.
+    const from = node.dataset.count === undefined ? NaN : Number(node.dataset.count);
+    node.dataset.count = String(target);
+    if (reduceMotion.matches || !Number.isFinite(from) || !Number.isFinite(target) || from === target || document.hidden) {
+      node.textContent = format(target);
+      return;
+    }
+    const start = performance.now();
+    const step = (now) => {
+      if (node.dataset.count !== String(target)) return; // yeni bir hedef geldi
+      const k = Math.min(1, (now - start) / 320);
+      const eased = 1 - (1 - k) ** 3;
+      node.textContent = format(Math.round(from + (target - from) * eased));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // İlerleme dolgusu değere doğru akar: genişlik sabit, yalnızca transform: scaleX değişir (.meter-fill).
+  function progress(fill, fraction) {
+    const v = Math.min(1, Math.max(0, Number(fraction) || 0));
+    fill.style.width = "100%";
+    fill.style.transform = `scaleX(${v})`;
+  }
+
+  // Bir kerelik sınıf animasyonu: sınıfı ekler, animasyon bitince kaldırır (ör. "ak-confirm", "ak-shake", "ak-celebrate").
+  function play(node, cls) {
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+    node.addEventListener("animationend", () => node.classList.remove(cls), { once: true });
+  }
+
+  function enhanceMotion(root = document) {
+    for (const box of root.querySelectorAll(".tabs, .seg:not([data-no-slide])")) slide(box);
   }
 
   function brand() {
     const a = AK.el("a", "app-brand");
     a.href = "../vocab/vocab.html";
-    a.append(brandMark(), AK.el("span", "", "Altyazı Koçu"));
+    a.append(brandMark(26, { draw: true }), AK.el("span", "", "Altyazı Koçu"));
     return a;
   }
 
@@ -89,7 +170,8 @@
     { id: "study", label: "Çalış", short: "Çalış", icon: "layers" },
     { id: "settings", label: "Ayarlar", short: "Ayarlar", icon: "sliders" },
     { id: "setup", label: "Cihaz içi AI", short: "AI", icon: "cpu" },
-    { id: "help", label: "Yardım", short: "Yardım", icon: "help" }
+    { id: "help", label: "Yardım", short: "Yardım", icon: "help" },
+    { id: "account", label: "Hesap", short: "Hesap", icon: "user" }
   ];
   const THEME_CHOICES = [["system", "Sistem", "monitor"], ["light", "Açık", "sun"], ["dark", "Koyu", "moon"]];
 
@@ -190,8 +272,22 @@
     const box = AK.el("div", "toast" + (opts.error ? " toast-error" : ""));
     box.append(AK.el("span", "toast-text", message));
     let timer = 0;
+    let closed = false;
     const close = () => {
+      if (closed) return;
+      closed = true;
       clearTimeout(timer);
+      // Kutu hemen kalkar; yerinde kısa süre solan bir kopya kalır (etkileşimi bekletmez).
+      if (!reduceMotion.matches && box.isConnected) {
+        const ghost = box.cloneNode(true);
+        ghost.className = "toast-ghost" + (box.classList.contains("toast-error") ? " toast-ghost--error" : "");
+        for (const b of ghost.querySelectorAll(".toast-action")) b.className = "toast-ghost-action";
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        box.replaceWith(ghost);
+        setTimeout(() => ghost.remove(), 160);
+        return;
+      }
       box.remove();
     };
     if (opts.actionLabel) {
@@ -361,10 +457,48 @@
   });
 
   Object.assign(AK, { icon, brandMark, fillIcons, toast, confirm: confirmDialog, speak });
+  // AK.motion: .slide(kap) kayan gösterge, .count(düğüm, sayı, biçim) sayaç, .progress(dolgu, 0–1) akan çubuk,
+  // .play(düğüm, sınıf) bir kerelik animasyon, .enhance(kök) kökteki sekme/segmentlere gösterge ekler.
+  AK.motion = { slide, count, progress, play, enhance: enhanceMotion, reduced: () => reduceMotion.matches };
   AK.fail = (err) => toast(err?.message || "Bir şeyler ters gitti.", { error: true });
 
+  /* ---------- hesap kapısı (0.22) ---------- */
+
+  // Sunucu yapılandırılmış ve giriş zorunluyken oturum yoksa uygulama sayfaları Hesap sayfasına yönlenir
+  // (Hesap ve Yardım açık kalır). Karar worker'dan sorulur; son yanıt localStorage'a yansıtılır ki
+  // sonraki sayfa açılışında içerik görünmeden yönlendirilebilsin. Sunucu yapılandırılmamışsa kapı yoktur.
+  function accountGate() {
+    const page = document.body?.dataset.page;
+    if (!page || !document.getElementById("app-nav") || !globalThis.chrome?.runtime?.sendMessage) return;
+    const KEY = "ak-account-gate";
+    const open = page === "account" || page === "help";
+    const apply = (gated) => {
+      try {
+        if (gated) localStorage.setItem(KEY, "1");
+        else localStorage.removeItem(KEY);
+      } catch {
+        // localStorage kapalıysa yalnızca worker yanıtı kullanılır
+      }
+      if (gated && !open) location.replace("../account/account.html");
+    };
+    try {
+      if (!open && localStorage.getItem(KEY) === "1") location.replace("../account/account.html");
+    } catch {
+      // yok say
+    }
+    Promise.resolve(chrome.runtime.sendMessage({ type: "cloudStatus" })).then(
+      (res) => apply(res?.ok === true && res.state?.gate === true),
+      () => {}
+    );
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes.cloudState) apply(changes.cloudState.newValue?.gate === true);
+    });
+  }
+
   buildShell();
+  accountGate();
   fillIcons();
+  enhanceMotion();
   // Kabuklu her sayfa ayarları yükler; tema denetimi ve sayfa betikleri aynı depoyu paylaşır.
   if (globalThis.chrome?.storage) AK.loadSettings();
 })();

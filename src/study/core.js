@@ -1,6 +1,8 @@
-// Çalış bölümünün saf mantığı (0.16): kelime seçimi, çeldirici üretimi, yazım karşılaştırması,
-// harf farkı, kutu/zaman hesabının arayüz tarafı ve günlük istatistik. DOM ya da chrome.* kullanmaz;
-// tarayıcıda AK.study.core, Node'da module.exports olarak yüklenir (testler bu dosyayı doğrudan çalıştırır).
+// Çalış bölümünün saf mantığı (0.16, 0.20, 0.21): kelime seçimi, çeldirici üretimi, yazım karşılaştırması,
+// harf farkı, kutu/zaman ve puan hesabının arayüz tarafı, günlük istatistik ve hedef, oyunların kuralları
+// (harf/sözcük bölme, karıştırma, hafıza, hızlı tur). DOM ya da chrome.* kullanmaz; rastgelelik her zaman
+// parametreyle gelen rng() üzerinden yapılır (testler tohumlu üreteç verir). Tarayıcıda AK.study.core,
+// Node'da module.exports olarak yüklenir (testler bu dosyayı doğrudan çalıştırır).
 (function (root, factory) {
   "use strict";
   const core = factory();
@@ -16,6 +18,29 @@
   const MAX_BOX = 5;
   const INTERVAL_DAYS = [0, 1, 2, 4, 8, 16];
   const STATS_KEEP_DAYS = 60;
+
+  // Puanla öğrenme (0.20 / 0.21). Puanı yalnızca service worker yazar; buradakiler gösterim içindir
+  // ve oradaki tabloyla aynı olmalıdır.
+  const SCORE_MAX = 100;
+  const SCORE_DAY_CAP = 40;
+  const SCORE_WRONG = 10;
+  const GAME_POINTS = {
+    cards: 6, match: 8, choice: 10, cloze: 12, listen: 14, typing: 15,
+    memory: 8, speed: 6, scramble: 12, guess: 12, sentence: 12, listenChoice: 10
+  };
+  const SCORE_BANDS = [[0, 24], [25, 49], [50, 74], [75, 99]];
+  const GOALS = [10, 20, 40];
+  const DEFAULT_GOAL = 20;
+
+  const SCRAMBLE_MAX_WRONG = 3;
+  const SCRAMBLE_MIN_LETTERS = 3;
+  const SCRAMBLE_MAX_LETTERS = 20;
+  const GUESS_MAX_WRONG = 6;
+  const GUESS_MIN_LETTERS = 3;
+  const SENTENCE_MIN_WORDS = 4;
+  const SENTENCE_MAX_WORDS = 12;
+  const MEMORY_MAX_OPENS = 2;
+  const SPEED_SECONDS = 60;
 
   const str = (v) => (typeof v === "string" ? v : "");
   const posInt = (v) => {
@@ -147,6 +172,25 @@
     return /[\p{L}\p{N}]/u.test(rest) ? parts : null;
   }
 
+  /* ---------- tohumlu rastgele ---------- */
+
+  // Aynı tohum → aynı sayı dizisi (mulberry32). Testler ve "aynı girdiyle aynı karışım" için.
+  function rngFrom(seed) {
+    let h = 2166136261;
+    for (const ch of String(seed)) {
+      h ^= ch.codePointAt(0);
+      h = Math.imul(h, 16777619);
+    }
+    let a = h >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   /* ---------- kutu ve zaman ---------- */
 
   const boxOf = (w) => Math.min(posInt(w?.box), MAX_BOX);
@@ -164,6 +208,39 @@
     const d = INTERVAL_DAYS[Math.min(Math.max(posInt(box), 0), MAX_BOX)];
     return d === 0 ? "bugün" : `${d} gün sonra`;
   }
+
+  /* ---------- puan ---------- */
+
+  const scoreOf = (w) => Math.min(posInt(w?.score), SCORE_MAX);
+  const pointsFor = (game) => (Object.hasOwn(GAME_POINTS, game) ? GAME_POINTS[game] : 8);
+
+  // Kelimenin bugün kazandığı puan (gün değiştiyse 0).
+  function dayGain(w, now = Date.now()) {
+    return str(w?.scoreDay) === dayKey(now) ? Math.min(posInt(w?.scoreDayGain), SCORE_DAY_CAP) : 0;
+  }
+  // Bugünlük sınır doldu mu? (Öğrenilmiş ya da tam puanlı kelimede sınırın anlamı yok.)
+  const isCapped = (w, now = Date.now()) => !w?.learned && scoreOf(w) < SCORE_MAX && dayGain(w, now) >= SCORE_DAY_CAP;
+
+  // 0 → 0–24, 1 → 25–49, 2 → 50–74, 3 → 75–99 (100 = öğrenildi; yine son banda yazılır).
+  const scoreBand = (score) => Math.min(3, Math.floor(Math.min(Math.max(posInt(score), 0), 99) / 25));
+
+  // Bilmediklerim için puan dağılımı: [0–24, 25–49, 50–74, 75–99].
+  function scoreCounts(words) {
+    const out = [0, 0, 0, 0];
+    for (const w of words) if (!w.learned) out[scoreBand(scoreOf(w))]++;
+    return out;
+  }
+
+  // "Öğrenmeye yakın": puanı eşiğe en yakın bilmediklerim (en az min puan), puan azalan sırada.
+  function nearMastery(words, { max = 5, min = 60 } = {}) {
+    return words
+      .filter((w) => !w.learned && scoreOf(w) >= min)
+      .sort((a, b) => scoreOf(b) - scoreOf(a) || posInt(b.lastReviewed) - posInt(a.lastReviewed) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, max);
+  }
+
+  // Karışık turda kelimeye gelecek oyun türü: 0–39 tanıma, 40–69 karışık, 70+ hatırlama ağırlıklı.
+  const mixBand = (score) => (score < 40 ? "low" : score < 70 ? "mid" : "high");
 
   /* ---------- havuz ve seçim ---------- */
 
@@ -260,33 +337,258 @@
   }
 
   // Karışık tur planı. applicable(word) o kelimeyle oynanabilecek tek kelimelik oyunların kimliklerini
-  // verir. Yeterince kelime varsa tur bir eşleştirme tahtasıyla açılır; kalan kelimeler oyunlar
-  // arasında sırayla dağıtılır (her oyun dengeli gelsin diye en az kullanılan seçilir).
-  function planMixed(words, applicable, { rotation = [], board = true } = {}) {
+  // verir. Yeterince kelime varsa tur bir tahta oyunuyla açılır (boards: ["match", "memory", …] içinden
+  // rng ile seçilir; tahtaya en düşük puanlı kelimeler girer). Kalan her kelimeye puan bandına göre
+  // oyun seçilir: skills[oyun] "recognize" olanlar düşük puanlı (0–39) kelimeye, "recall"/"context"
+  // olanlar yüksek puanlı (70+) kelimeye önce gelir; orta bantta (40–69) hepsi eşittir. Yüksek bantta
+  // her dördüncü kelime yine tanıma oyunu alır ("ağırlıklı", "yalnızca" değil). Aday oyunlar arasından
+  // en az kullanılan seçilir (her oyun dengeli gelsin), eşitlikte bir öncekinden farklı olan.
+  function planMixed(words, applicable, { rotation = [], board = true, boards = ["match"], boardSize = 6, skills = {}, rng = Math.random } = {}) {
     const steps = [];
     let rest = words.slice();
-    if (board && words.length >= 8) {
-      const size = Math.min(6, Math.floor(words.length / 2));
-      const group = pickDistinct(words, size);
+    if (board && boards.length && words.length >= 8) {
+      const size = Math.min(Math.max(4, boardSize), Math.floor(words.length / 2));
+      const byScore = words.map((w, i) => ({ w, i })).sort((a, b) => scoreOf(a.w) - scoreOf(b.w) || a.i - b.i).map((x) => x.w);
+      const group = pickDistinct(byScore, size);
       if (group.length >= 4) {
-        steps.push({ game: "match", words: group });
+        steps.push({ game: boards[Math.floor(rng() * boards.length) % boards.length], words: group });
         const used = new Set(group.map((w) => w.id));
         rest = words.filter((w) => !used.has(w.id));
       }
     }
     const used = new Map(rotation.map((g) => [g, 0]));
+    const easy = (g) => skills[g] === "recognize";
     let last = "";
+    let highSeen = 0;
     for (const w of rest) {
       const options = applicable(w).filter((g) => used.has(g));
       if (!options.length) continue;
+      const band = mixBand(scoreOf(w));
+      let pool = options;
+      if (band === "low") pool = options.filter(easy);
+      else if (band === "high") pool = options.filter(++highSeen % 4 === 0 ? easy : (g) => !easy(g));
+      if (!pool.length) pool = options;
       // En az kullanılan oyun; eşitlikte bir öncekinden farklı olan, sonra rotasyon sırası.
-      options.sort((a, b) => used.get(a) - used.get(b) || (a === last) - (b === last) || rotation.indexOf(a) - rotation.indexOf(b));
-      const game = options[0];
+      pool.sort((a, b) => used.get(a) - used.get(b) || (a === last) - (b === last) || rotation.indexOf(a) - rotation.indexOf(b));
+      const game = pool[0];
       used.set(game, used.get(game) + 1);
       last = game;
       steps.push({ game, words: [w] });
     }
     return steps;
+  }
+
+  /* ---------- harf oyunları (harf karıştırma, harf tahmini) ---------- */
+
+  const LETTER_RE = /[\p{L}\p{N}]/u;
+  const isLetter = (c) => LETTER_RE.test(c);
+  const primaryLang = (lang) => String(lang || "").toLowerCase().split(/[-_]/)[0];
+
+  // Kelimeyi harf yuvalarına böler. Harf/rakam olmayan her şey (boşluk, tire, kesme işareti) "fixed":
+  // yerinde sabit durur, sorulmaz. Harfler kelimenin kendi yazımından, öğrenilen dile uygun ve yerel
+  // ayardan bağımsız küçük harfle gelir ("Iğdır" tr → ı ğ d ı r; "İstanbul'da" → i s t a n b u l ' d a).
+  function letterSlots(word, lang) {
+    return chars(String(word).trim().replace(/\s+/g, " ")).map((raw) =>
+      (isLetter(raw) ? { ch: lower(raw, lang), fixed: false } : { ch: raw, fixed: true }));
+  }
+  const wordLetters = (word, lang) => letterSlots(word, lang).filter((s) => !s.fixed).map((s) => s.ch);
+
+  // Klavyeden gelen harf beklenen harfle eşleşiyor mu? "exact" | "loose" (yalnızca aksan/özel harf
+  // farkı: u↔ü, i↔ı) | "no". Karşılaştırma normalize kimlik kuralıyla (küçük harf + NFC) yapılır.
+  function letterMatch(typed, expected, lang) {
+    const a = lower(typed, lang);
+    const b = lower(expected, lang);
+    if (!a || !b) return "no";
+    if (a === b) return "exact";
+    return stripMarks(a) === stripMarks(b) ? "loose" : "no";
+  }
+
+  function scrambleUsable(word, lang) {
+    const letters = wordLetters(word, lang);
+    return letters.length >= SCRAMBLE_MIN_LETTERS && letters.length <= SCRAMBLE_MAX_LETTERS && new Set(letters).size >= 2;
+  }
+
+  // Karışık harf karoları. Sonuç, mümkünse kelimenin kendi sırasıyla aynı olmaz.
+  function scrambleLetters(word, lang, rng = Math.random) {
+    const letters = wordLetters(word, lang);
+    const same = (arr) => arr.every((c, i) => c === letters[i]);
+    if (new Set(letters).size < 2) return letters;
+    let out = shuffle(letters, rng);
+    for (let i = 0; i < 12 && same(out); i++) out = shuffle(letters, rng);
+    // Çok kısa kelimede şans yine aynı sırayı verebilir: bir kaydır.
+    for (let i = 0; i < letters.length && same(out); i++) out = [...out.slice(1), out[0]];
+    return out;
+  }
+
+  // Harf karıştırmada klavyeden yazılan harf için hangi karo alınacak?
+  // bank: henüz kullanılmamış karoların harfleri (dizin sırası korunur; kullanılanlar null).
+  // Dönen: { index, kind: "exact" | "loose" } ya da { index: -1, kind: "wrong" | "ignore" }.
+  // Aksansız yazım (u → ü) ancak yazılan harfin kendisi bankta yoksa kabul edilir; böylece gerçek bir
+  // i/ı karışıklığı yanlış sayılır ama ü tuşu olmayan klavye oyunu kilitlemez.
+  function scramblePick(bank, typed, expected, lang) {
+    if (!isLetter(typed)) return { index: -1, kind: "ignore" };
+    const kind = letterMatch(typed, expected, lang);
+    const find = (ch) => bank.findIndex((b) => b !== null && b === ch);
+    if (kind === "exact") return { index: find(expected), kind };
+    if (kind === "loose" && find(lower(typed, lang)) === -1) return { index: find(expected), kind };
+    return { index: -1, kind: "wrong" };
+  }
+
+  // Dillerin temel alfabeleri (ekran klavyesi için). Listede olmayan dilde kelime Latin ya da Kiril
+  // harfliyse o alfabe kullanılır; başka yazılarda (Japonca, Arapça…) harf tahmini oynanmaz.
+  const LATIN = "abcdefghijklmnopqrstuvwxyz";
+  const CYRILLIC = "абвгдежзийклмнопрстуфхцчшщъыьэюя";
+  const ALPHABETS = {
+    en: LATIN, nl: LATIN, it: LATIN, pt: LATIN, fr: LATIN, es: LATIN + "ñ",
+    de: LATIN + "äöüß",
+    tr: "abcçdefgğhıijklmnoöprsştuüvyz",
+    az: "abcçdeəfgğhxıijkqlmnoöprsştuüvyz",
+    pl: "aąbcćdeęfghijklłmnńoóprsśtuwyzźż",
+    ru: "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+  };
+
+  function alphabetFor(lang, word = "") {
+    const known = ALPHABETS[primaryLang(lang)];
+    if (known) return known;
+    const letters = wordLetters(word, lang).filter((c) => !/\p{N}/u.test(c));
+    if (!letters.length) return null;
+    if (letters.every((c) => /\p{Script=Latin}/u.test(c))) return LATIN;
+    if (letters.every((c) => /\p{Script=Cyrillic}/u.test(c))) return CYRILLIC;
+    return null;
+  }
+
+  function guessUsable(word, lang) {
+    const letters = wordLetters(word, lang);
+    return letters.length >= GUESS_MIN_LETTERS && new Set(letters).size >= 2 && alphabetFor(lang, word) !== null;
+  }
+
+  // Ekran klavyesi: dilin temel alfabesi + kelimede geçen diğer harfler + aynı dildeki diğer
+  // kelimelerde (others) geçen harfler (kelimeye özgü aksanlı harf tek başına ipucu olmasın diye).
+  function keyboardLetters(word, lang, others = []) {
+    const base = chars(alphabetFor(lang, word) ?? "");
+    const seen = new Set(base);
+    const extra = new Set();
+    for (const text of [word, ...others]) {
+      for (const c of wordLetters(text, lang)) if (!seen.has(c)) extra.add(c);
+    }
+    // Sıra yerel ayardan bağımsız olsun: kod noktasına göre.
+    return [...base, ...[...extra].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))];
+  }
+
+  // Tahmin edilen harfin açtığı yuvaların dizinleri (yoksa boş dizi = yanlış tahmin).
+  function guessHits(slots, letter, lang) {
+    const key = lower(letter, lang);
+    const out = [];
+    slots.forEach((s, i) => {
+      if (!s.fixed && s.ch === key) out.push(i);
+    });
+    return out;
+  }
+
+  /* ---------- cümle kurma ---------- */
+
+  // Cümleyi karolara böler: boşluklardan ayrılır, noktalama sözcüğüne yapışık kalır. Yalnızca
+  // noktalamadan oluşan parça (konuşma çizgisi, "…") öndeki/arkadaki sözcüğe eklenir.
+  function sentenceTokens(sentence) {
+    const out = [];
+    let lead = "";
+    for (const part of str(sentence).trim().split(/\s+/u)) {
+      if (!part) continue;
+      if (LETTER_RE.test(part)) {
+        out.push(lead + part);
+        lead = "";
+      } else if (out.length) out[out.length - 1] += " " + part;
+      else lead += part + " ";
+    }
+    return out;
+  }
+
+  // 4–12 sözcüklü, en az üç farklı sözcük içeren cümleler oyuna girer.
+  function sentenceUsable(sentence) {
+    const t = sentenceTokens(sentence);
+    return t.length >= SENTENCE_MIN_WORDS && t.length <= SENTENCE_MAX_WORDS && new Set(t).size >= 3;
+  }
+
+  // Karoların karışık sırası: tokens dizinlerinin permütasyonu. Okunan metin dizisi asıl cümleyle
+  // aynı olmaz (eş sözcüklerin yer değiştirmesi "karışmış" sayılmaz).
+  function shuffleTokens(tokens, rng = Math.random) {
+    const idx = tokens.map((_, i) => i);
+    const same = (arr) => arr.every((j, i) => tokens[j] === tokens[i]);
+    if (new Set(tokens).size < 2) return idx;
+    let out = shuffle(idx, rng);
+    for (let i = 0; i < 12 && same(out); i++) out = shuffle(idx, rng);
+    for (let i = 0; i < idx.length && same(out); i++) out = [...out.slice(1), out[0]];
+    return out;
+  }
+
+  // Dizilen sözcükleri (placed: metin ya da null) cümleyle karşılaştırır. Karşılaştırma metne göredir:
+  // aynı sözcükten iki tane varsa ikisi de birbirinin yerine kabul edilir.
+  function checkSentence(placed, tokens) {
+    const ok = tokens.map((t, i) => placed[i] === t);
+    return { ok, correct: placed.length === tokens.length && ok.every(Boolean), wrong: ok.filter((x) => !x).length };
+  }
+
+  // Karo çalışılan kelimeyi içeriyor mu? (Vurgulamak için; kelime çok sözcüklüyse her parçası sayılır.)
+  function tokenHasWord(token, word) {
+    const w = answerKey(word);
+    if (!w) return false;
+    const t = lower(token).replace(/[‘’ʼ`´]/g, "'");
+    const has = (x) => {
+      try {
+        return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(x)}(?![\\p{L}\\p{N}])`, "u").test(t);
+      } catch {
+        return false;
+      }
+    };
+    return has(w) || (w.includes(" ") && w.split(" ").some((part) => part && has(part)));
+  }
+
+  /* ---------- hafıza ---------- */
+
+  // Kapalı kartlar: her kelime için bir kelime kartı ve bir çeviri kartı, karışık sırada.
+  function memoryCards(words, rng = Math.random) {
+    const cards = [];
+    for (const w of words) {
+      cards.push({ key: `${w.id}\u0000w`, id: w.id, side: "word", text: str(w.word) });
+      cards.push({ key: `${w.id}\u0000t`, id: w.id, side: "translation", text: str(w.translation).trim() });
+    }
+    return shuffle(cards, rng);
+  }
+
+  const memoryNew = () => ({ opens: new Map(), missed: new Set(), matched: new Set(), moves: 0 });
+
+  // Bir hamle = iki kart. Eşleşmeyen her açılış kartın sayacını artırır; bir çiftin kartlarından biri
+  // ikiden fazla kez açılıp tutturulamadıysa o kelime "yanlış" sayılır (ilk iki açılış keşif payıdır).
+  // Dönen: { match, id, correct } — correct yalnızca match:true iken anlamlıdır.
+  function memoryTurn(state, a, b) {
+    state.moves++;
+    if (a.id === b.id && a.side !== b.side) {
+      state.matched.add(a.id);
+      return { match: true, id: a.id, correct: !state.missed.has(a.id) };
+    }
+    for (const c of a.key === b.key ? [a] : [a, b]) {
+      const n = (state.opens.get(c.key) ?? 0) + 1;
+      state.opens.set(c.key, n);
+      if (n > MEMORY_MAX_OPENS) state.missed.add(c.id);
+    }
+    return { match: false, id: null, correct: false };
+  }
+
+  /* ---------- hızlı tur ---------- */
+
+  // Tek kart: kelime + gösterilen çeviri. truth:false istenirse çakışmayan başka bir kelimenin çevirisi
+  // gösterilir; uygun çeldirici yoksa kart doğru eşleşmeyle kalır.
+  function speedCard(word, candidates, truth, rng = Math.random) {
+    const right = str(word.translation).trim();
+    if (truth) return { word, shown: right, truth: true };
+    const other = shuffle(candidates, rng).find((c) => c && c.id !== word.id && translationKey(c) && !clash(word, c));
+    return other ? { word, shown: str(other.translation).trim(), truth: false } : { word, shown: right, truth: true };
+  }
+
+  // Tur destesi: kelimelerin yarısı doğru, yarısı yanlış eşleşmeyle (sıra rng ile karışır).
+  function speedDeck(words, candidates, rng = Math.random) {
+    const truths = shuffle(words.map((_, i) => i < Math.ceil(words.length / 2)), rng);
+    return words.map((w, i) => speedCard(w, candidates, truths[i], rng));
   }
 
   /* ---------- günlük istatistik ---------- */
@@ -343,6 +645,29 @@
     return n;
   }
 
+  // Günün hedefi: bugünkü doğru cevap sayısı / hedef (10 | 20 | 40; geçersizse 20).
+  const goalOf = (value) => (GOALS.includes(Number(value)) ? Number(value) : DEFAULT_GOAL);
+  function goalProgress(raw, goal, now = Date.now()) {
+    const g = goalOf(goal);
+    const done = todayStat(raw, now).correct;
+    return { goal: g, done, fraction: Math.min(1, done / g), met: done >= g, left: Math.max(0, g - done) };
+  }
+
+  // Art arda hedefi tutturulan gün sayısı. Bugün hedef henüz tutmadıysa seri dünden sayılır.
+  function goalStreak(raw, goal, now = Date.now()) {
+    const g = goalOf(goal);
+    const stats = cleanStats(raw, now);
+    const met = (key) => (stats[key]?.correct ?? 0) >= g;
+    let key = dayKey(now);
+    if (!met(key)) key = shiftDay(key, -1);
+    let n = 0;
+    while (met(key)) {
+      n++;
+      key = shiftDay(key, -1);
+    }
+    return n;
+  }
+
   function fmtClock(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -350,10 +675,19 @@
 
   return {
     DAY_MS, MAX_BOX, INTERVAL_DAYS, STATS_KEEP_DAYS,
+    SCORE_MAX, SCORE_DAY_CAP, SCORE_WRONG, GAME_POINTS, SCORE_BANDS, GOALS, DEFAULT_GOAL,
+    SCRAMBLE_MAX_WRONG, SCRAMBLE_MIN_LETTERS, SCRAMBLE_MAX_LETTERS, GUESS_MAX_WRONG, GUESS_MIN_LETTERS,
+    SENTENCE_MIN_WORDS, SENTENCE_MAX_WORDS, MEMORY_MAX_OPENS, SPEED_SECONDS,
     normalizeId, lower, answerKey, stripMarks, compareTyped, chars, diffLetters, hintMask, hintLimit, clozeParts,
+    rngFrom,
     boxOf, dueOf, isDue, boxCounts, intervalLabel,
+    scoreOf, pointsFor, dayGain, isCapped, scoreBand, scoreCounts, nearMastery, mixBand,
     translationKey, eligible, studyPool, shuffle, pickRound, meaningKeys, clash, pickDistinct, makeChoices,
     boardSizes, planMixed,
-    dayKey, shiftDay, cleanStats, addStat, todayStat, streak, fmtClock
+    isLetter, letterSlots, wordLetters, letterMatch, scrambleUsable, scrambleLetters, scramblePick,
+    alphabetFor, guessUsable, keyboardLetters, guessHits,
+    sentenceTokens, sentenceUsable, shuffleTokens, checkSentence, tokenHasWord,
+    memoryCards, memoryNew, memoryTurn, speedCard, speedDeck,
+    dayKey, shiftDay, cleanStats, addStat, todayStat, streak, goalOf, goalProgress, goalStreak, fmtClock
   };
 });

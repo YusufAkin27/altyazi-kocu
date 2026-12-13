@@ -1,10 +1,17 @@
 // Tur motoru: adımları sırayla oynatır, sonuçları kaydeder (reviewWord + studyStats), geri bildirim
 // panelini ve tur sonu ekranını çizer. Oyunlar AK.study.register({...}) ile eklenir (games/*.js).
 //
-// Oyun tanımı: { id, title, icon, desc, keys, min, group?, usable(word, ctx), mount(step, api) }
+// Oyun tanımı: { id, title, icon, desc, keys, min, skill, group?, distinct?, boardMax?(), roundWords?(n),
+//                requires?(ctx), emptyReason?, usable(word, ctx), mount(step, api) }
+//   skill: "recognize" | "recall" | "context" | "listen" (ana ekrandaki grup; karışık turda puan bandı)
+//   group: adım birden çok kelime taşır (tahta oyunları); distinct: tahtadaki kelimeler çakışmamalı
 //   mount(step, api) → { onKey?(e), destroy?() }
-//   api: stage, ctx, record(word, correct), feedback({kind, title, word, detail, auto}), next(),
-//        announce(metin), wordLine(word)
+//   api: stage, ctx, langOf(word), record(word, correct, {game, hint}) → sonuç, feedback({kind, title,
+//        word, detail, auto, result, say}), next(), announce(metin), wordLine(word), scoreChip(sonuç)
+//
+// Puan (0.20): her kayıt service worker'a { type:"reviewWord", id, correct, game, hint? } olarak gider;
+// yanıttaki delta / promoted / capped geri bildirimde ve tur sonunda gösterilir. Kelimeyi "biliyorum"
+// yapan tek şey budur (puan 100'e ulaşınca worker kendisi işaretler); arayüz learned göndermez.
 (() => {
   "use strict";
 
@@ -32,6 +39,7 @@
   };
 
   const langOf = (w) => str(w?.sourceLang) || str(AK.settings?.learnLang) || "en";
+  const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0");
 
   /* ---------- kayıt ---------- */
 
@@ -43,16 +51,28 @@
     }).catch((err) => console.warn("[Altyazı Koçu]", err));
   }
 
-  // Her kelime bir turda bir kez kaydedilir; yanıt gelince kutu bilgisi sonuç kaydına eklenir.
-  function record(word, correct) {
+  // Her kelime bir turda bir kez kaydedilir; yanıt gelince puan ve kutu bilgisi sonuç kaydına eklenir.
+  // opts.game: puan tablosundaki oyun (verilmezse adımın oyunu); opts.hint: yardımla verilen cevap
+  // (puan ne artar ne düşer).
+  function record(word, correct, opts = {}) {
     if (!R.active || R.results.has(word.id)) return null;
-    const res = { word, correct: Boolean(correct), entry: null, game: R.steps[R.index]?.game ?? "" };
+    const res = {
+      word, correct: Boolean(correct), hint: opts.hint === true,
+      game: str(opts.game) || (R.steps[R.index]?.game ?? ""),
+      before: core.scoreOf(word), entry: null, delta: 0, promoted: false, capped: false, failed: false
+    };
     R.results.set(word.id, res);
     updateProgress();
     bumpStat(res.correct);
-    const p = send({ type: "reviewWord", id: word.id, correct: res.correct }).then((r) => {
+    const msg = { type: "reviewWord", id: word.id, correct: res.correct, game: res.game };
+    if (res.hint) msg.hint = true;
+    const p = send(msg).then((r) => {
       res.entry = r.entry ?? null;
+      res.delta = Number.isFinite(Number(r.delta)) ? Number(r.delta) : 0;
+      res.promoted = r.promoted === true;
+      res.capped = r.capped === true;
     }).catch((err) => {
+      res.failed = true;
       // Art arda aynı hatayı yığma: turda bir kez söyle.
       if (!R.sendFailed) toast(`Sonuç kaydedilemedi: ${err.message}`, { error: true });
       R.sendFailed = true;
@@ -92,7 +112,73 @@
     const size = R.steps[R.index]?.words.length ?? 1;
     const inStep = R.steps[R.index]?.words.filter((w) => R.results.has(w.id)).length ?? 0;
     ui.progress.textContent = `${before + Math.min(inStep + 1, size)} / ${R.total}`;
-    ui.bar.style.width = `${R.total ? (done / R.total) * 100 : 0}%`;
+    // Dolgu değere doğru akar (yalnızca transform; bkz. AK.motion.progress).
+    AK.motion.progress(ui.bar, R.total ? done / R.total : 0);
+  }
+
+  /* ---------- puan gösterimi ---------- */
+
+  // Puan çubuğu + "62 / 100". set(puan) çubuğu yeni değere akıtır.
+  function scoreBar(score) {
+    const node = el("span", "score");
+    const meter = el("span", "meter score-meter");
+    meter.setAttribute("aria-hidden", "true");
+    const fill = el("span", "meter-fill");
+    meter.append(fill);
+    const num = el("span", "score-num");
+    node.append(meter, num);
+    const set = (value) => {
+      const v = Math.min(core.SCORE_MAX, Math.max(0, Math.round(Number(value) || 0)));
+      AK.motion.progress(fill, v / core.SCORE_MAX);
+      num.textContent = `${v} / ${core.SCORE_MAX}`;
+      node.classList.toggle("score--full", v >= core.SCORE_MAX);
+    };
+    set(score);
+    return { node, set };
+  }
+
+  // Sonucun kısa puan etiketi: "+10", "−10", "bugünlük doldu", "ipucu: puan yok", "öğrenildi".
+  function deltaInfo(res) {
+    if (res.failed) return { text: "kaydedilemedi", cls: "badge-danger", say: "Sonuç kaydedilemedi." };
+    if (res.promoted) return { text: `${signed(res.delta)} · öğrenildi`, cls: "badge-success", say: `${res.delta} puan. Kelime öğrenildi.` };
+    if (res.delta > 0) {
+      return res.capped
+        ? { text: `${signed(res.delta)} · bugünlük doldu`, cls: "badge-success", say: `${res.delta} puan. Bu kelime bugünlük sınıra ulaştı.` }
+        : { text: signed(res.delta), cls: "badge-success", say: `${res.delta} puan.` };
+    }
+    if (res.delta < 0) return { text: signed(res.delta), cls: "badge-danger", say: `${Math.abs(res.delta)} puan düştü.` };
+    if (res.capped) return { text: "bugünlük doldu", cls: "badge-warning", say: "Bu kelime bugünlük puan sınırına ulaştı; puan yarın yeniden artar." };
+    if (res.hint) return { text: "puan değişmedi", cls: "badge-muted", say: "Puan değişmedi." };
+    return { text: "puan değişmedi", cls: "badge-muted", say: "Puan değişmedi." };
+  }
+
+  // Tahta oyunlarının "eşleşenler" listesi için küçük etiket; yanıt gelince dolar.
+  function scoreChip(res) {
+    const chip = el("span", "badge badge-muted score-chip");
+    if (!res) return chip;
+    chip.textContent = "…";
+    res.saved.then(() => {
+      const info = deltaInfo(res);
+      chip.className = `badge ${info.cls} score-chip`;
+      chip.textContent = info.text;
+    });
+    return chip;
+  }
+
+  // Kelimenin puan satırı: çubuk (eski değerden yenisine akar) + sayı + değişim etiketi.
+  function scoreLine(res) {
+    const row = el("div", "score-line");
+    const bar = scoreBar(res.before);
+    const chip = el("span", "badge badge-muted score-chip", "…");
+    row.append(bar.node, chip);
+    res.saved.then(() => {
+      const info = deltaInfo(res);
+      chip.className = `badge ${info.cls} score-chip`;
+      chip.textContent = info.text;
+      if (res.entry) bar.set(core.scoreOf(res.entry));
+      if (res.promoted && row.isConnected) AK.motion.play(bar.node, "ak-celebrate");
+    });
+    return row;
   }
 
   /* ---------- geri bildirim ---------- */
@@ -126,6 +212,10 @@
     if (word) ui.feedback.append(wordLine(word, { translation: true }));
     if (detail) ui.feedback.append(detail);
 
+    const mastered = el("p", "feedback-mastered");
+    mastered.hidden = true;
+    if (result) ui.feedback.append(scoreLine(result), mastered);
+
     const foot = el("div", "feedback-foot");
     const when = el("p", "feedback-when muted small");
     const last = R.index >= R.steps.length - 1;
@@ -137,18 +227,28 @@
     ui.feedback.append(foot);
     ui.feedback.hidden = false;
 
-    if (result?.saved) {
-      result.saved.then(() => {
-        if (!result.entry || !when.isConnected) return;
-        const box = core.boxOf(result.entry);
-        when.textContent = `Kutu ${box} · sonraki tekrar: ${core.intervalLabel(box)}`;
-      });
-    }
-
     const spoken = [title || k.label];
     if (say) spoken.push(say);
     else if (word) spoken.push(`${word.word}: ${str(word.translation)}`);
-    announce(spoken.join(". "));
+
+    if (result?.saved) {
+      result.saved.then(() => {
+        if (!when.isConnected) return;
+        if (result.entry && !result.promoted) {
+          const box = core.boxOf(result.entry);
+          when.textContent = `Sonraki tekrar: ${core.intervalLabel(box)}`;
+        }
+        if (result.promoted) {
+          // Kelime öğrenildi: an görülsün diye kendiliğinden ilerleme durur.
+          clearTimeout(R.autoTimer);
+          R.autoTimer = 0;
+          mastered.append(icon("check", 16), el("span", "", "100 puana ulaştı: bu kelime artık Bildiklerim’de."));
+          mastered.hidden = false;
+        }
+        // Puan duyurusu sonucu bekler; böylece tek ve tam bir duyuru yapılır.
+        announce([...spoken, `${deltaInfo(result).say} Puan ${result.entry ? core.scoreOf(result.entry) : result.before}.`].join(". "));
+      });
+    } else announce(spoken.join(". "));
 
     btn.focus({ preventScroll: true });
     ui.feedback.scrollIntoView({ block: "nearest", behavior: "auto" });
@@ -200,10 +300,11 @@
     const game = games[step.game];
     R.phase = "play";
     ui.title.textContent = R.opts.mode === "mixed" ? `Karışık tur · ${game.title}` : game.title;
+    ui.stage.dataset.game = step.game;
     updateProgress();
     const api = {
-      stage: ui.stage, ctx: R.opts.ctx, langOf,
-      record, feedback, next, announce, wordLine
+      stage: ui.stage, ctx: R.opts.ctx, mode: R.opts.mode, langOf,
+      record, feedback, next, announce, wordLine, scoreChip
     };
     R.current = game.mount(step, api) ?? {};
   }
@@ -237,43 +338,97 @@
 
   /* ---------- tur sonu ---------- */
 
+  function summaryItem(r, { change = true } = {}) {
+    const li = el("li", "word-item");
+    li.append(wordLine(r.word, { translation: true }));
+    if (!change) return li;
+    const side = el("div", "word-score");
+    const after = r.entry ? core.scoreOf(r.entry) : r.before;
+    const bar = scoreBar(after);
+    const info = deltaInfo(r);
+    const chip = el("span", `badge ${info.cls} score-chip`, info.text);
+    const label = el("span", "visually-hidden", `Puan ${r.before} iken ${after} oldu.`);
+    side.append(bar.node, chip, label);
+    li.append(side);
+    return li;
+  }
+
   async function finish(early = false) {
     teardownStep();
     R.phase = "summary";
-    await Promise.allSettled(R.pending);
+    await Promise.allSettled([...R.pending, statChain]);
     if (!R.active || R.phase !== "summary") return;
 
     const all = [...R.results.values()];
     const right = all.filter((r) => r.correct);
     const wrong = all.filter((r) => !r.correct);
+    const learned = all.filter((r) => r.promoted);
     const rate = all.length ? Math.round((right.length / all.length) * 100) : 0;
+    const points = all.reduce((n, r) => n + r.delta, 0);
 
     ui.round.hidden = true;
     ui.summary.hidden = false;
     ui.sumTitle.textContent = early ? "Tur erken bitirildi" : wrong.length ? "Tur bitti" : "Tur bitti, hepsi doğru";
     ui.sumText.textContent = wrong.length
-      ? `${all.length} kelimeden ${right.length} tanesini bildin. Zorlandıkların ilk kutuya döndü; bugün yeniden sorulacak.`
-      : `${all.length} kelimenin hepsini bildin. Her biri bir üst kutuya geçti ve daha geç sorulacak.`;
+      ? `${all.length} kelimeden ${right.length} tanesini bildin. Bildiklerinin puanı arttı; zorlandıkların puan kaybetti ve bugün yeniden sorulacak.`
+      : `${all.length} kelimenin hepsini bildin. Puanları arttı ve daha geç sorulacaklar.`;
 
     const body = ui.sumBody;
     body.replaceChildren();
     if (R.sendFailed) {
       ui.sumText.textContent = `${all.length} kelimeden ${right.length} tanesini bildin.`;
       const warn = el("p", "note note-danger summary-warn");
-      warn.append(icon("alert", 18), el("span", "", "Bazı sonuçlar kaydedilemedi; bu kelimelerin kutusu değişmemiş olabilir. Sayfayı yenileyip yeniden dene."));
+      warn.append(icon("alert", 18), el("span", "", "Bazı sonuçlar kaydedilemedi; bu kelimelerin puanı değişmemiş olabilir. Sayfayı yenileyip yeniden dene."));
       body.append(warn);
     }
 
     const stats = el("div", "stats summary-stats");
     for (const [value, label] of [
       [String(right.length), "doğru"], [String(wrong.length), "yanlış"], [`%${rate}`, "doğruluk"],
-      [core.fmtClock(Date.now() - R.startedAt), "süre"]
+      [signed(points), "puan"], [core.fmtClock(Date.now() - R.startedAt), "süre"]
     ]) {
       const s = el("div", "stat");
       s.append(el("span", "stat-value", value), el("span", "stat-label", label));
       stats.append(s);
     }
     body.append(stats);
+
+    // Günün hedefi: bu turla nereye gelindi?
+    try {
+      const got = await chrome.storage.local.get("studyStats");
+      if (!R.active || R.phase !== "summary") return;
+      const g = core.goalProgress(got.studyStats, AK.settings?.studyDailyGoal);
+      const goal = el("p", "summary-goal" + (g.met ? " summary-goal--met" : ""));
+      const meter = el("span", "meter summary-goal-meter");
+      meter.setAttribute("aria-hidden", "true");
+      const fill = el("span", "meter-fill");
+      meter.append(fill);
+      AK.motion.progress(fill, g.fraction);
+      goal.append(el("span", "summary-goal-text", g.met
+        ? `Günün hedefi tamam: ${g.done} / ${g.goal} doğru cevap`
+        : `Günün hedefi: ${g.done} / ${g.goal} doğru cevap, ${g.left} kaldı`), meter);
+      body.append(goal);
+    } catch {
+      // istatistik okunamadıysa hedef satırı gösterilmez
+    }
+
+    // Bu turda 100 puana ulaşıp kendiliğinden "biliyorum" olan kelimeler.
+    if (learned.length) {
+      const sec = el("section", "summary-section summary-learned");
+      const h = el("h2", "", learned.length === 1 ? "Öğrenilen kelime" : `Öğrenilen kelimeler (${learned.length})`);
+      const list = el("ul", "word-list");
+      for (const r of learned) {
+        const li = summaryItem(r, { change: false });
+        const badge = el("span", "badge badge-success learned-badge");
+        badge.append(icon("check", 14), el("span", "", "Öğrenildi"));
+        li.append(badge);
+        list.append(li);
+      }
+      sec.append(h, el("p", "muted small", "100 puana ulaştılar ve Bildiklerim’e geçtiler; altyazıda artık işaretsiz görünürler. Yanlış olduğunu düşünürsen Kelime Defteri’nden bilmediklerine geri alabilirsin."), list);
+      body.append(sec);
+      // Sakin tek kutlama: bölümün çevresinde bir kez genişleyip sönen halka.
+      requestAnimationFrame(() => AK.motion.play(list, "ak-celebrate"));
+    }
 
     const actions = el("div", "summary-actions");
     const mk = (label, cls, key, fn) => {
@@ -289,66 +444,26 @@
     mk("Bitir", "btn-ghost", "Esc", close);
     body.append(actions);
 
-    if (wrong.length) {
+    const section = (title, note, rows) => {
       const sec = el("section", "summary-section");
-      sec.append(el("h2", "", "Zorlandıkların"));
+      sec.append(el("h2", "", title));
+      if (note) sec.append(el("p", "muted small", note));
       const list = el("ul", "word-list");
-      for (const r of wrong) {
-        const li = el("li", "word-item");
-        li.append(wordLine(r.word, { translation: true }));
-        list.append(li);
-      }
+      for (const r of rows) list.append(summaryItem(r));
       sec.append(list);
       body.append(sec);
-    }
-
-    // Son kutuya ulaşanlar: artık "biliyorum"a alınabilir (kullanıcı onayıyla; learned'ı tur değiştirmez).
-    const top = right.filter((r) => r.entry && core.boxOf(r.entry) >= core.MAX_BOX && !r.entry.learned);
-    if (top.length) {
-      const sec = el("section", "summary-section");
-      sec.append(el("h2", "", "Son kutuya ulaşanlar"),
-        el("p", "muted small", "Bu kelimeleri art arda doğru bildin. Artık biliyorsan listeden çıkarabilirsin; altyazıda işaretsiz görünürler."));
-      const list = el("ul", "word-list");
-      const buttons = [];
-      const mark = (r, btn) => {
-        btn.disabled = true;
-        return send({ type: "updateWord", id: r.word.id, patch: { learned: true } }).then(() => {
-          const done = el("span", "badge badge-success", "Biliyorum olarak işaretlendi");
-          btn.replaceWith(done);
-          announce(`${r.word.word} biliyorum olarak işaretlendi`);
-        }).catch((err) => {
-          btn.disabled = false;
-          AK.fail(err);
-        });
-      };
-      for (const r of top) {
-        const li = el("li", "word-item");
-        const btn = el("button", "btn btn-sm", "Artık biliyorum");
-        btn.type = "button";
-        btn.setAttribute("aria-label", `${r.word.word}: artık biliyorum olarak işaretle`);
-        btn.addEventListener("click", () => mark(r, btn));
-        buttons.push([r, btn]);
-        li.append(wordLine(r.word, { translation: true }), btn);
-        list.append(li);
-      }
-      sec.append(list);
-      if (top.length > 1) {
-        const allBtn = el("button", "btn", `Hepsini biliyorum olarak işaretle (${top.length})`);
-        allBtn.type = "button";
-        allBtn.addEventListener("click", async () => {
-          allBtn.disabled = true;
-          // Depo yazımları service worker'da sıraya girer; yine de sırayla gönder.
-          for (const [r, btn] of buttons) if (btn.isConnected && !btn.disabled) await mark(r, btn);
-          allBtn.remove();
-        });
-        sec.append(allBtn);
-      }
-      body.append(sec);
+    };
+    if (wrong.length) section("Zorlandıkların", "", wrong);
+    const rest = right.filter((r) => !r.promoted);
+    if (rest.length) {
+      section(wrong.length ? "Bildiklerin" : "Kelime kelime puan",
+        "Puan 100’e ulaşınca kelime kendiliğinden Bildiklerim’e geçer. Bir kelime bir günde en çok 40 puan kazanır.", rest);
     }
 
     window.scrollTo(0, 0);
     ui.sumTitle.focus({ preventScroll: true });
-    announce(`${ui.sumTitle.textContent}. ${right.length} doğru, ${wrong.length} yanlış.`);
+    announce(`${ui.sumTitle.textContent}. ${right.length} doğru, ${wrong.length} yanlış, ${signed(points)} puan.`
+      + (learned.length ? ` ${learned.length} kelime öğrenildi: ${learned.map((r) => r.word.word).join(", ")}.` : ""));
   }
 
   function retry() {
@@ -369,13 +484,15 @@
   /* ---------- klavye ---------- */
 
   document.addEventListener("keydown", (e) => {
-    if (!R.active || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!R.active || e.ctrlKey || e.metaKey) return;
     if (document.querySelector("dialog[open]")) return;
     if (e.key === "Escape") {
       e.preventDefault();
       exit();
       return;
     }
+    // Alt bileşimleri tarayıcıya aittir; yalnızca oyunların kullandığı Alt+ok geçer (cümle kurma).
+    if (e.altKey && !(R.phase === "play" && (e.key === "ArrowLeft" || e.key === "ArrowRight"))) return;
     const t = e.target;
     const onControl = t instanceof HTMLButtonElement || t instanceof HTMLAnchorElement;
     if (R.phase === "summary") {
@@ -398,6 +515,7 @@
 
   $("round-exit").addEventListener("click", exit);
 
+  AK.study.parts = Object.assign(AK.study.parts ?? {}, { scoreBar, signed });
   AK.study.round = {
     start, close,
     get active() {

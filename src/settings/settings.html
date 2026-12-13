@@ -6,6 +6,7 @@
   <title>Ayarlar | Altyazı Koçu</title>
   <script src="../shared/theme.js"></script>
   <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="../shared/demos.css">
   <link rel="stylesheet" href="settings.css">
 </head>
 <body data-page="settings">
@@ -23,6 +24,8 @@
         <nav class="toc" aria-label="Ayar bölümleri">
           <a href="#genel">Genel</a>
           <a href="#oynatma">Oynatma</a>
+          <a href="#tiklama">Kelimeye tıklama</a>
+          <a href="#ses">Seslendirme</a>
           <a href="#gorunum">Altyazı görünümü</a>
           <a href="#kelimeler">Kelime renkleri</a>
           <a href="#kisayollar">Kısayollar</a>
@@ -83,66 +86,98 @@
 
         <!-- Oynatma -->
         <section class="section" id="oynatma" aria-labelledby="h-oynatma">
-          <div class="section-head"><h2 id="h-oynatma">Oynatma ve tıklama</h2></div>
-          <div class="rows">
-            <label class="row">
-              <span class="row-text">
-                <span class="row-label">Cümle sonunda otomatik dur</span>
-                <span class="row-desc">Her altyazı cümlesi bitince video duraklar; izlerken <kbd>Q</kbd> ile de açıp kapatabilirsin.</span>
-              </span>
-              <input type="checkbox" role="switch" class="switch" data-key="autoPause">
-            </label>
-            <label class="row">
-              <span class="row-text">
-                <span class="row-label">Kelimeye tıklayınca videoyu durdur</span>
-                <span class="row-desc">Kelime kartı açılırken video duraklar; devam etmek için oynatıcıyı kullanırsın.</span>
-              </span>
-              <input type="checkbox" role="switch" class="switch" data-key="pauseOnWordClick">
-            </label>
-            <label class="row">
-              <span class="row-text">
-                <span class="row-label">Kelimeye sol tıklayınca bilmediklerime ekle</span>
-                <span class="row-desc">Kapalıyken sol tık da sağ tık gibi yalnızca çevirir; kelimeyi kartta kendin işaretlersin.</span>
-              </span>
-              <input type="checkbox" role="switch" class="switch" data-key="clickToSave">
-            </label>
-            <label class="row">
-              <span class="row-text">
-                <span class="row-label">Kelimeye tıklayınca seslendir</span>
-                <span class="row-desc">Kelime kartı açılınca kelime bir kez okunur. Kapalıyken karttaki hoparlör düğmesi ya da <kbd>S</kbd> ile dinlersin.</span>
-              </span>
-              <input type="checkbox" role="switch" class="switch" data-key="speakOnClick">
-            </label>
-            <div class="row row--wide">
-              <span class="row-text">
-                <label class="row-label" for="s-speechRate">Okuma hızı</label>
-                <span class="row-desc">Kelime ve cümle seslendirmesinin hızı; %100 normal konuşma hızıdır.</span>
-              </span>
-              <span class="row-control">
-                <input type="range" class="range" id="s-speechRate" data-num="speechRate" data-fmt="pct" step="0.05">
-                <output class="range-value" data-out="speechRate" for="s-speechRate"></output>
-              </span>
+          <div class="section-head">
+            <h2 id="h-oynatma">Oynatma</h2>
+            <p>Video cümle cümle ilerler; sağdaki zaman çizelgesinde tuşları deneyebilirsin.</p>
+          </div>
+          <div class="duo">
+            <div class="rows">
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-label">Cümle sonunda otomatik dur</span>
+                  <span class="row-desc">Her altyazı cümlesi bitince video duraklar; izlerken <kbd>Q</kbd> ile de açıp kapatabilirsin.</span>
+                </span>
+                <input type="checkbox" role="switch" class="switch" data-key="autoPause">
+              </label>
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-label">Sitenin kendi altyazısını gizle</span>
+                  <span class="row-desc">Eklentinin altyazısı görünürken oynatıcının altyazısı üst üste binmesin diye saklanır.</span>
+                </span>
+                <input type="checkbox" role="switch" class="switch" data-key="hideNative">
+              </label>
             </div>
-            <label class="row">
-              <span class="row-text">
-                <span class="row-label">Sitenin kendi altyazısını gizle</span>
-                <span class="row-desc">Eklentinin altyazısı görünürken oynatıcının altyazısı üst üste binmesin diye saklanır.</span>
-              </span>
-              <input type="checkbox" role="switch" class="switch" data-key="hideNative">
-            </label>
+            <div class="duo-demo"><div data-demo="timeline" data-demo-write></div></div>
+          </div>
+        </section>
+
+        <!-- Kelimeye tıklama -->
+        <section class="section" id="tiklama" aria-labelledby="h-tiklama">
+          <div class="section-head">
+            <h2 id="h-tiklama">Kelimeye tıklama</h2>
+            <p>Altyazıdaki her kelime tıklanır. Sahnedeki kelimeye sol ve sağ tıklayıp farkı gör.</p>
+          </div>
+          <div class="duo">
+            <div class="rows">
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-label">Kelimeye sol tıklayınca bilmediklerime ekle</span>
+                  <span class="row-desc">Kapalıyken sol tık da sağ tık gibi yalnızca çevirir; kelimeyi kartta kendin işaretlersin.</span>
+                </span>
+                <input type="checkbox" role="switch" class="switch" data-key="clickToSave">
+              </label>
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-label">Kelimeye tıklayınca videoyu durdur</span>
+                  <span class="row-desc">Kelime kartı açılırken video duraklar; devam etmek için oynatıcıyı kullanırsın.</span>
+                </span>
+                <input type="checkbox" role="switch" class="switch" data-key="pauseOnWordClick">
+              </label>
+            </div>
+            <div class="duo-demo"><div data-demo="click"></div></div>
+          </div>
+        </section>
+
+        <!-- Seslendirme -->
+        <section class="section" id="ses" aria-labelledby="h-ses">
+          <div class="section-head">
+            <h2 id="h-ses">Seslendirme</h2>
+            <p>Kelimeler ve cümleler tarayıcının yerleşik sesleriyle okunur.</p>
+          </div>
+          <div class="duo">
+            <div class="rows">
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-label">Kelimeye tıklayınca seslendir</span>
+                  <span class="row-desc">Kelime kartı açılınca kelime bir kez okunur. Kapalıyken karttaki hoparlör düğmesi ya da <kbd>S</kbd> ile dinlersin.</span>
+                </span>
+                <input type="checkbox" role="switch" class="switch" data-key="speakOnClick">
+              </label>
+              <div class="row row--wide">
+                <span class="row-text">
+                  <label class="row-label" for="s-speechRate">Okuma hızı</label>
+                  <span class="row-desc">Kelime ve cümle seslendirmesinin hızı; %100 normal konuşma hızıdır.</span>
+                </span>
+                <span class="row-control">
+                  <input type="range" class="range" id="s-speechRate" data-num="speechRate" data-fmt="pct" step="0.05">
+                  <output class="range-value" data-out="speechRate" for="s-speechRate"></output>
+                </span>
+              </div>
+            </div>
+            <div class="duo-demo"><div data-demo="speech"></div></div>
           </div>
         </section>
 
         <!-- Altyazı görünümü + kelime renkleri: geniş ekranda önizleme sağda sabit kalır -->
         <div class="look">
           <div class="look-preview">
-            <div class="preview" data-preview data-ak-position="bottom" data-ak-shadow="on" role="img" aria-label="Altyazı önizlemesi">
+            <div class="preview" data-preview data-ak-position="bottom" data-ak-shadow="on" role="group" aria-label="Altyazı önizlemesi">
               <div class="pv-box">
-                <p class="pv-original">It was pure <span class="pv-unknown">serendipity</span>, <span class="pv-new">darling</span>.</p>
-                <p class="pv-translation">Tamamen tesadüftü, canım.</p>
+                <p class="pv-original"><span class="pv-line">It was pure <span class="pv-unknown">serendipity</span>, <span class="pv-new">darling</span>.</span></p>
+                <p class="pv-translation"><span class="pv-line">Tamamen tesadüftü, canım.</span></p>
               </div>
             </div>
-            <p class="look-caption">Canlı önizleme. <span class="nowrap">“serendipity” bilmediğin,</span> <span class="nowrap">“darling” yeni bir kelime.</span></p>
+            <p class="look-caption">Canlı önizleme. Altyazıyı sürükleyerek taşıyabilirsin. <span class="nowrap">“serendipity” bilmediğin,</span> <span class="nowrap">“darling” yeni bir kelime.</span></p>
           </div>
 
           <div class="look-controls">
@@ -192,11 +227,21 @@
                 <div class="row row--wide">
                   <span class="row-text">
                     <label class="row-label" for="s-fontWeight">Kalınlık</label>
-                    <span class="row-desc">Orijinal satırın yazı kalınlığı.</span>
+                    <span class="row-desc">Orijinal satırın yazı kalınlığı; çeviri satırı bir kademe incedir.</span>
                   </span>
                   <span class="row-control">
                     <input type="range" class="range" id="s-fontWeight" data-num="fontWeight" data-fmt="weight" step="100">
                     <output class="range-value" data-out="fontWeight" for="s-fontWeight"></output>
+                  </span>
+                </div>
+                <div class="row row--wide">
+                  <span class="row-text">
+                    <label class="row-label" for="s-lineGap">Satır aralığı</label>
+                    <span class="row-desc">Orijinal ile çeviri satırı arasındaki boşluk.</span>
+                  </span>
+                  <span class="row-control">
+                    <input type="range" class="range" id="s-lineGap" data-num="lineGap" data-fmt="pct" step="0.05">
+                    <output class="range-value" data-out="lineGap" for="s-lineGap"></output>
                   </span>
                 </div>
                 <div class="row row--wide" data-color="originalColor" data-color-label="Orijinal satır">
@@ -215,8 +260,21 @@
                 </div>
               </div>
 
-              <h3 class="subhead">Kutu ve konum</h3>
+              <h3 class="subhead">Zemin</h3>
               <div class="rows">
+                <div class="row row--wide">
+                  <span class="row-text">
+                    <span class="row-label" id="l-bgStyle">Zemin stili</span>
+                    <span class="row-desc">Kutu iki satırı birlikte sarar; şerit her satırın arkasına oturur; “Yok” yalnızca gölgeyle yazar.</span>
+                  </span>
+                  <span class="row-control">
+                    <span class="seg" data-seg="bgStyle" role="group" aria-labelledby="l-bgStyle">
+                      <button type="button" data-value="box">Kutu</button>
+                      <button type="button" data-value="line">Şerit</button>
+                      <button type="button" data-value="none">Yok</button>
+                    </span>
+                  </span>
+                </div>
                 <div class="row row--wide">
                   <span class="row-text">
                     <label class="row-label" for="s-bgOpacity">Zemin opaklığı</label>
@@ -227,6 +285,16 @@
                     <output class="range-value" data-out="bgOpacity" for="s-bgOpacity"></output>
                   </span>
                 </div>
+                <div class="row row--wide">
+                  <span class="row-text">
+                    <label class="row-label" for="s-boxRadius">Köşe yuvarlaklığı</label>
+                    <span class="row-desc">Kutunun ya da şeridin köşeleri; 0 keskin köşedir.</span>
+                  </span>
+                  <span class="row-control">
+                    <input type="range" class="range" id="s-boxRadius" data-num="boxRadius" data-fmt="px" step="1">
+                    <output class="range-value" data-out="boxRadius" for="s-boxRadius"></output>
+                  </span>
+                </div>
                 <label class="row">
                   <span class="row-text">
                     <span class="row-label">Metin gölgesi</span>
@@ -234,10 +302,14 @@
                   </span>
                   <input type="checkbox" role="switch" class="switch" data-key="textShadow">
                 </label>
+              </div>
+
+              <h3 class="subhead">Konum</h3>
+              <div class="rows">
                 <div class="row row--wide">
                   <span class="row-text">
                     <span class="row-label" id="l-position">Konum</span>
-                    <span class="row-desc">Altyazı videonun altında ya da üstünde durur.</span>
+                    <span class="row-desc">Altyazı videonun altında ya da üstünde durur. Değiştirmek elle taşınmış konumu sıfırlar.</span>
                   </span>
                   <span class="row-control">
                     <span class="seg" data-seg="position" role="group" aria-labelledby="l-position">
@@ -255,6 +327,23 @@
                     <input type="range" class="range" id="s-offsetY" data-num="offsetY" data-fmt="raw" step="1">
                     <output class="range-value" data-out="offsetY" for="s-offsetY"></output>
                   </span>
+                </div>
+                <div class="row row--wide">
+                  <span class="row-text">
+                    <label class="row-label" for="s-maxWidth">En fazla genişlik</label>
+                    <span class="row-desc">Altyazının video genişliğine oranla en çok ne kadar yayılacağı; uzun cümleler bu genişlikte alt satıra iner.</span>
+                  </span>
+                  <span class="row-control">
+                    <input type="range" class="range" id="s-maxWidth" data-num="maxWidth" data-fmt="raw" step="5">
+                    <output class="range-value" data-out="maxWidth" for="s-maxWidth"></output>
+                  </span>
+                </div>
+                <div class="row row--wide">
+                  <span class="row-text">
+                    <span class="row-label">Elle taşıma</span>
+                    <span class="row-desc">Altyazıyı videoda, üstüne gelince beliren tutamacından sürükleyerek istediğin yere taşıyabilirsin (ya da <kbd>Alt</kbd> basılıyken kutuyu sürükle). Buradaki önizlemede de sürüklenir. <span data-pos-note aria-live="polite"></span></span>
+                  </span>
+                  <span class="row-control"><button type="button" class="btn" data-reset-pos>Konumu sıfırla</button></span>
                 </div>
               </div>
 
@@ -285,49 +374,49 @@
               <p class="section-foot"><button type="button" class="btn" data-reset-view><span data-icon="refresh" data-icon-size="16"></span>Görünümü sıfırla</button></p>
             </section>
 
-            <section class="section" id="kelimeler" aria-labelledby="h-kelimeler">
-              <div class="section-head">
-                <h2 id="h-kelimeler">Kelime renkleri</h2>
-                <p>Altyazıdaki her kelime durumuna göre işaretlenir.</p>
-              </div>
-              <p class="legend" data-legend aria-label="Altyazıdaki kelime durumları">
-                <span class="legend-item"><span class="wordmark-new">yeni</span><small>henüz işaretlemedin</small></span>
-                <span class="legend-item"><span class="wordmark-unknown">bilmiyorum</span><small>defterinde</small></span>
-                <span class="legend-item"><span>biliyorum</span><small>sade görünür</small></span>
-              </p>
-              <div class="rows">
-                <label class="row">
-                  <span class="row-text">
-                    <span class="row-label">Bilmediğim kelimeleri vurgula</span>
-                    <span class="row-desc">Bilmediklerim listendeki kelimeler altyazıda renkli görünür.</span>
-                  </span>
-                  <input type="checkbox" role="switch" class="switch" data-key="highlightSaved">
-                </label>
-                <div class="row row--wide" data-color="colorUnknown" data-color-label="Bilmiyorum">
-                  <span class="row-text">
-                    <span class="row-label">“Bilmiyorum” rengi</span>
-                    <span class="row-desc">Bilmediğin kelimelerin yazı rengi.</span>
-                  </span>
-                  <span class="row-control"><span class="swatches" role="group" aria-label="Bilmiyorum rengi"></span></span>
-                </div>
-                <label class="row">
-                  <span class="row-text">
-                    <span class="row-label">Yeni kelimeleri işaretle</span>
-                    <span class="row-desc">Henüz işaretlemediğin kelimelerin altı ince bir çizgiyle çizilir.</span>
-                  </span>
-                  <input type="checkbox" role="switch" class="switch" data-key="highlightNew">
-                </label>
-                <div class="row row--wide" data-color="colorNew" data-color-label="Yeni">
-                  <span class="row-text">
-                    <span class="row-label">“Yeni” işareti rengi</span>
-                    <span class="row-desc">Yeni kelimelerin alt çizgisinin rengi.</span>
-                  </span>
-                  <span class="row-control"><span class="swatches" role="group" aria-label="Yeni işareti rengi"></span></span>
-                </div>
-              </div>
-            </section>
           </div>
         </div>
+
+        <!-- Kelime renkleri -->
+        <section class="section" id="kelimeler" aria-labelledby="h-kelimeler">
+          <div class="section-head">
+            <h2 id="h-kelimeler">Kelime renkleri</h2>
+            <p>Altyazıdaki her kelime üç durumdan birindedir ve ona göre işaretlenir.</p>
+          </div>
+          <div class="duo">
+            <div class="rows">
+            <label class="row">
+              <span class="row-text">
+                <span class="row-label">Bilmediğim kelimeleri vurgula</span>
+                <span class="row-desc">Bilmediklerim listendeki kelimeler altyazıda renkli görünür.</span>
+              </span>
+              <input type="checkbox" role="switch" class="switch" data-key="highlightSaved">
+            </label>
+            <div class="row row--wide" data-color="colorUnknown" data-color-label="Bilmiyorum">
+              <span class="row-text">
+                <span class="row-label">“Bilmiyorum” rengi</span>
+                <span class="row-desc">Bilmediğin kelimelerin yazı rengi.</span>
+              </span>
+              <span class="row-control"><span class="swatches" role="group" aria-label="Bilmiyorum rengi"></span></span>
+            </div>
+            <label class="row">
+              <span class="row-text">
+                <span class="row-label">Yeni kelimeleri işaretle</span>
+                <span class="row-desc">Henüz işaretlemediğin kelimelerin altı ince bir çizgiyle çizilir.</span>
+              </span>
+              <input type="checkbox" role="switch" class="switch" data-key="highlightNew">
+            </label>
+            <div class="row row--wide" data-color="colorNew" data-color-label="Yeni">
+              <span class="row-text">
+                <span class="row-label">“Yeni” işareti rengi</span>
+                <span class="row-desc">Yeni kelimelerin alt çizgisinin rengi.</span>
+              </span>
+              <span class="row-control"><span class="swatches" role="group" aria-label="Yeni işareti rengi"></span></span>
+            </div>
+          </div>
+            <div class="duo-demo"><div data-demo="words"></div></div>
+          </div>
+        </section>
 
         <!-- Kısayollar -->
         <section class="section" id="kisayollar" aria-labelledby="h-kisayollar">
@@ -354,6 +443,7 @@
             <h2 id="h-ai">Cihaz içi AI</h2>
             <p>Chrome'un bu bilgisayarda çalışan yerleşik modelleri; isteğe bağlıdır, kurulum ayrı sayfada yapılır.</p>
           </div>
+          <div class="duo duo--stack">
           <div class="rows">
             <div class="row row-static">
               <span class="row-text"><span class="row-label">Kelime yardımcısı (Gemini Nano)</span></span>
@@ -387,6 +477,8 @@
                 </select>
               </span>
             </label>
+          </div>
+            <div class="duo-demo"><div data-demo="ai"></div></div>
           </div>
           <p class="section-foot"><button type="button" id="open-setup" class="btn">AI'yi kur ve optimize et</button></p>
         </section>
@@ -442,6 +534,7 @@
   <script src="../shared/shell.js"></script>
   <script src="../shared/data.js"></script>
   <script src="../shared/controls.js"></script>
+  <script src="../shared/demos.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

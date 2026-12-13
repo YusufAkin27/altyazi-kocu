@@ -34,7 +34,7 @@
   }
 
   // Ortak yazma adımı. extra: girdinin üstüne konacak düğümler; hint: ipucu düğmesi olsun mu.
-  function typeStep(w, api, { label, extra = [], hint = false, keys, other }) {
+  function typeStep(w, api, { game, label, extra = [], hint = false, keys, other }) {
     const lang = api.langOf(w);
     let hints = 0;
     let done = false;
@@ -97,16 +97,18 @@
       const hinted = hints > 0;
       const matched = verdict === "exact" || verdict === "almost";
       const correct = matched && !hinted;
-      const result = api.record(w, correct);
+      // İpucuyla bilinen kelime: kutu açısından "bilemedi" (bugün yeniden sorulur) ama puan kaybetmez
+      // (hint:true → kazanç 0, ceza yok). İpucuna rağmen yanlış yazılan kelime normal yanlıştır.
+      const result = api.record(w, correct, { game, hint: matched && hinted });
       input.classList.add(matched ? "is-correct" : "is-wrong");
 
       if (verdict === "exact") {
-        const note = hinted ? el("p", "feedback-note", "İpucu kullandığın için kelime bugün yeniden sorulacak.") : null;
+        const note = hinted ? el("p", "feedback-note", "İpucu kullandığın için puan kazanmadın; kelime bugün yeniden sorulacak.") : null;
         api.feedback({ kind: hinted ? "almost" : "ok", title: hinted ? "Doğru, ama ipucuyla" : "Doğru", word: w, detail: note, result });
       } else if (verdict === "almost") {
         const detail = el("div");
         detail.append(el("p", "feedback-note", hinted
-          ? "Yalnızca aksan ya da özel harf farkı var; ipucu kullandığın için kelime bugün yeniden sorulacak."
+          ? "Yalnızca aksan ya da özel harf farkı var; ipucu kullandığın için puan kazanmadın, kelime bugün yeniden sorulacak."
           : "Yalnızca aksan ya da özel harf farkı var; doğru sayıldı. Doğru yazıma dikkat et:"), diffNode(typed, w.word, lang));
         api.feedback({ kind: "almost", title: "Neredeyse doğru", word: w, detail, result, auto: false, say: `Doğru yazım: ${w.word}` });
       } else {
@@ -180,7 +182,7 @@
     const key = core.translationKey(w);
     const other = (typed) => api.ctx.candidates.find((c) => c.id !== w.id && core.translationKey(c) === key
       && core.compareTyped(typed, c.word, api.langOf(c)) !== "wrong");
-    return typeStep(w, api, { label: "Bu anlama gelen kelimeyi yaz", extra, hint: true, other });
+    return typeStep(w, api, { game: "typing", label: "Bu anlama gelen kelimeyi yaz", extra, hint: true, other });
   }
 
   /* ---------- dinleme ---------- */
@@ -208,6 +210,7 @@
     controls.append(again, slow);
 
     const inst = typeStep(w, api, {
+      game: "listen",
       label: "Duyduğun kelimeyi yaz",
       extra: [controls],
       keys(e) {
@@ -224,6 +227,14 @@
     return inst;
   }
 
+  // Dinleme oyunlarının ortak ön koşulu: tarayıcıda öğrenilen dil için ses.
+  function needsVoice(ctx) {
+    if (!AK.speak.supported) return "Bu tarayıcı seslendirmeyi desteklemiyor.";
+    if (!AK.speak.hasVoice(ctx.learnLang)) return `Bu cihazda ${AK.langName(ctx.learnLang)} için ses yüklü değil.`;
+    return "";
+  }
+  AK.study.parts = Object.assign(AK.study.parts ?? {}, { needsVoice });
+
   AK.study.register({
     id: "typing",
     title: "Yazma",
@@ -231,22 +242,20 @@
     desc: "Çevirisini gördüğün kelimeyi yaz. Takılırsan ipucu al; yanlışta fark harf harf gösterilir.",
     keys: ["Enter", "?"],
     min: 1,
+    skill: "recall",
     usable: () => true,
     mount: mountTyping
   });
 
   AK.study.register({
     id: "listen",
-    title: "Dinleme",
+    title: "Dinleme (yaz)",
     icon: "volume",
     desc: "Kelimeyi dinle ve duyduğunu yaz.",
     keys: ["Enter", "↑"],
     min: 1,
-    requires: (ctx) => {
-      if (!AK.speak.supported) return "Bu tarayıcı seslendirmeyi desteklemiyor.";
-      if (!AK.speak.hasVoice(ctx.learnLang)) return `Bu cihazda ${AK.langName(ctx.learnLang)} için ses yüklü değil.`;
-      return "";
-    },
+    skill: "listen",
+    requires: needsVoice,
     emptyReason: "Seçili kelimelerin dili için ses yok.",
     usable: (w) => AK.speak.hasVoice(str(w.sourceLang)),
     mount: mountListen

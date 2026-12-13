@@ -3,6 +3,15 @@
 
   const LOG = "[Altyazı Koçu]";
 
+  // 0.22 hesap ve bulut eşitleme: mantığın tamamı sync.js'te; burada yalnızca ince kancalar var
+  // (aşağıda `cloud`). Yapılandırma boşsa hiçbir ağ isteği yapılmaz, hiçbir kısıt uygulanmaz.
+  try {
+    if (typeof importScripts === "function") importScripts("../shared/cloud-config.js", "sync.js");
+  } catch (err) {
+    console.warn(LOG, "eşitleme modülü yüklenemedi", err);
+  }
+  let cloud = null;
+
   const DEFAULT_SETTINGS = {
     enabled: true,
     targetLang: "tr",
@@ -24,7 +33,7 @@
     position: "bottom",
     offsetY: 14,
     fontFamily: "sans",
-    fontWeight: 600,
+    fontWeight: 500,
     textShadow: true,
     originalColor: "#ffffff",
     translationColor: "#f2d9a0",
@@ -33,7 +42,17 @@
     uiTheme: "system",
     clickToSave: true,
     speakOnClick: true,
-    speechRate: 0.9
+    speechRate: 0.9,
+    studyRoundSize: 10,
+    studyDailyGoal: 20,
+    studySpeedTimed: true,
+    // 0.19: altyazı görünümü inceltme ve taşıma
+    bgStyle: "box",
+    boxRadius: 8,
+    maxWidth: 80,
+    lineGap: 0.25,
+    subPos: null,
+    settingsVersion: 2
   };
 
   const LIMITS = {
@@ -81,6 +100,21 @@
   const SESSION_CHAR_BUDGET = 600000;
   const SESSION_DEBOUNCE_MS = 2000;
   const AI_WARM_TIMEOUT_MS = 20000;
+
+  // 0.18: arka planda kurulum. Eşikler 0.13 adım 5'teki değerler.
+  const SETUP_LIMIT_MS = 2 * 60 * 60 * 1000;
+  const SETUP_LAUNCH_TIMEOUT_MS = 15000;
+  const TRANSLATOR_WARM_MAX_MS = 400;
+  const PROMPT_WARM_MAX_MS = 6000;
+  const SETUP_IDLE = {
+    state: "idle",
+    step: "",
+    translatorProgress: null,
+    modelProgress: null,
+    startedAt: 0,
+    finishedAt: 0,
+    message: ""
+  };
 
   const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
   const EDGE_PUNCT_RE = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
@@ -448,6 +482,15 @@
     } catch { /* zaten kapalı */ }
   }
 
+  // Kurulum sürerken belge, hiçbir ayar onu istemese de açık kalır (indirmeyi o bekliyor).
+  async function closeOffscreenUnlessSetup() {
+    if ((await getSetup()).state !== "running") await closeOffscreen();
+  }
+
+  async function closeOffscreenIfUnused() {
+    if (!offscreenWanted(await getSettings())) await closeOffscreenUnlessSetup();
+  }
+
   async function callOffscreen(payload, timeoutMs, timeoutCode) {
     const request = (async () => {
       await ensureOffscreen();
@@ -640,6 +683,7 @@
   // "model yok" / "dil desteklenmiyor" yanıtları kısa süre hatırlanır ki her tıklamada
   // offscreen ve model yeniden yoklanmasın. Anahtar: "*" (model) ya da dil kodu.
   const aiNegative = new Map();
+  let aiEpoch = 0;
 
   function cleanAi(v) {
     return {
@@ -668,6 +712,7 @@
   // Üretim + çeviri işi. Yanıt sınırından (8 sn) bağımsız olarak sonuna kadar çalışır;
   // geç biten iş önbelleğe yazılır ve sonraki tıklama anında yanıtlanır.
   async function runAiWord({ word, sentence, from, to, key }) {
+    const epoch = aiEpoch;
     let res;
     try {
       res = await callOffscreen(
@@ -709,7 +754,8 @@
       examples: examplesSrc.map((text, i) => ({ text, translation: translated[i + 1] }))
     });
     // Çevirisi eksik kalan sonuç kalıcılaşmaz; sonraki denemede tamamlanabilsin.
-    if (complete) persistSet("aiCache", key, value);
+    // "AI'yi kaldır"dan önce başlamış bir iş, temizlenen önbelleği yeniden doldurmasın.
+    if (complete && epoch === aiEpoch) persistSet("aiCache", key, value);
     return value;
   }
 
@@ -752,6 +798,263 @@
     return {};
   }
 
+  // ---------------------------------------------------------------- arka planda AI kurulumu (0.18)
+
+  // aiSetup anahtarını yalnızca worker yazar; bellekteki kopya bu yüzden güvenilirdir.
+  let setupPromise = null;
+  let setupChain = Promise.resolve();
+
+  function getSetup() {
+    setupPromise ??= chrome.storage.local.get("aiSetup").then(
+      ({ aiSetup }) => ({ ...SETUP_IDLE, ...(isPlainObject(aiSetup) ? aiSetup : {}) }),
+      () => ({ ...SETUP_IDLE })
+    );
+    return setupPromise;
+  }
+
+  // update(şimdiki) → yeni durum ya da null (dokunma). Yazımlar sırayla yapılır.
+  function writeSetup(update) {
+    const run = setupChain.then(async () => {
+      const current = await getSetup();
+      const next = update(current);
+      if (!next) return current;
+      setupPromise = Promise.resolve(next);
+      await chrome.storage.local.set({ aiSetup: next });
+      return next;
+    });
+    setupChain = run.catch(() => {});
+    return run;
+  }
+
+  function setBadge(text) {
+    try {
+      if (text) Promise.resolve(chrome.action?.setBadgeBackgroundColor?.({ color: text === "!" ? "#b3261e" : "#1a7f4b" })).catch(() => {});
+      Promise.resolve(chrome.action?.setBadgeText?.({ text })).catch(() => {});
+    } catch { /* rozet yalnızca bir kolaylık */ }
+  }
+
+  const PART_STATES = ["checking", "absent", "same", "lang", "unavailable", "downloadable", "downloading", "available", "stalled"];
+  const partState = (v) => (PART_STATES.includes(v) ? v : "unavailable");
+  const fraction = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
+  const roundMs = (v) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+  const benchError = (v) => (["timeout", "bad-answer", "error"].includes(v) ? v : "");
+  const showMs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} sn`);
+
+  async function launchSetup(setup, resume) {
+    const res = await callOffscreen(
+      {
+        type: "setupRun",
+        id: setup.startedAt,
+        learnLang: setup.learnLang,
+        targetLang: setup.targetLang,
+        deadline: setup.startedAt + SETUP_LIMIT_MS,
+        resume
+      },
+      SETUP_LAUNCH_TIMEOUT_MS,
+      "ai-error"
+    );
+    if (res.ok !== true) throw fail("Kurulum başlatılamadı", "ai-error");
+  }
+
+  function failSetup(id, message) {
+    return writeSetup((cur) => {
+      if (cur.state !== "running" || cur.startedAt !== id) return null;
+      setBadge("!");
+      return { ...cur, state: "failed", step: "", finishedAt: Date.now(), message };
+    });
+  }
+
+  async function aiSetupStart(msg) {
+    const settings = await getSettings();
+    const learnLang = langCode(msg.learnLang, null) ?? langCode(settings.learnLang, DEFAULT_SETTINGS.learnLang);
+    const targetLang = langCode(msg.targetLang, null) ?? langCode(settings.targetLang, DEFAULT_SETTINGS.targetLang);
+    const startedAt = Date.now();
+    const setup = await writeSetup(() => ({
+      ...SETUP_IDLE,
+      state: "running",
+      step: "download",
+      startedAt,
+      learnLang,
+      targetLang,
+      translator: "checking",
+      model: "checking"
+    }));
+    setBadge("");
+    try {
+      await launchSetup(setup, false);
+    } catch {
+      await failSetup(startedAt, "Kurulum arka planda başlatılamadı. Chrome'u yeniden başlatıp kurulum sayfasından yeniden dene.");
+      throw fail("Kurulum arka planda başlatılamadı", "ai-error");
+    }
+    return { startedAt };
+  }
+
+  // Sayfadaki create() reddedildi (ör. Chrome indirmeye izin vermedi): offscreen o parçayı beklemesin.
+  async function aiSetupDownloadFailed(msg) {
+    const cur = await getSetup();
+    if (cur.state !== "running" || !["translator", "model"].includes(msg.part) || !(await hasOffscreen())) return {};
+    try {
+      await callOffscreen({ type: "setupStall", id: cur.startedAt, part: msg.part }, SETUP_LAUNCH_TIMEOUT_MS, "ai-error");
+    } catch { /* bekleme süresi yine de dolar */ }
+    return {};
+  }
+
+  function setupProgress(msg) {
+    return writeSetup((cur) => {
+      if (cur.state !== "running" || cur.startedAt !== msg.id) return null;
+      return {
+        ...cur,
+        step: msg.step === "bench" ? "bench" : "download",
+        translator: partState(msg.translator),
+        model: partState(msg.model),
+        translatorProgress: fraction(msg.translatorProgress),
+        modelProgress: fraction(msg.modelProgress)
+      };
+    });
+  }
+
+  // Offscreen ölçümü bitirdi: eşiklere göre ayarlar, aiBench ve son durum yazılır.
+  async function setupDone(msg) {
+    const cur = await getSetup();
+    if (cur.state !== "running" || cur.startedAt !== msg.id) return;
+
+    const translator = partState(msg.translator);
+    const model = partState(msg.model);
+    const translatorMs = roundMs(msg.translatorMs);
+    const promptWarmMs = roundMs(msg.promptWarmMs);
+    const deviceOk = translator === "available" && translatorMs != null && translatorMs <= TRANSLATOR_WARM_MAX_MS;
+    const aiOk = model === "available" && promptWarmMs != null && promptWarmMs <= PROMPT_WARM_MAX_MS;
+    const result = {
+      translator,
+      model,
+      translatorColdMs: roundMs(msg.translatorColdMs),
+      translatorMs,
+      promptColdMs: roundMs(msg.promptColdMs),
+      promptWarmMs,
+      translatorError: benchError(msg.translatorError),
+      promptError: benchError(msg.promptError),
+      engine: deviceOk ? "device" : "google",
+      aiEnabled: aiOk
+    };
+
+    const stored = (await chrome.storage.local.get("settings")).settings;
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      ...(isPlainObject(stored) ? stored : {}),
+      translationEngine: result.engine,
+      aiEnabled: aiOk
+    };
+    settingsPromise = Promise.resolve(settings);
+    const patch = { settings };
+    if (translatorMs != null || promptWarmMs != null || result.promptColdMs != null) {
+      patch.aiBench = {
+        at: Date.now(),
+        translatorMs,
+        promptColdMs: result.promptColdMs,
+        promptWarmMs,
+        learnLang: cur.learnLang,
+        targetLang: cur.targetLang
+      };
+    }
+    await chrome.storage.local.set(patch);
+
+    const usable = translator === "available" || model === "available";
+    const stalled = translator === "stalled" || model === "stalled";
+    const failed = msg.timedOut === true || stalled || !usable;
+    const summary = [
+      `Çeviri: ${deviceOk ? `cihaz içi (${showMs(translatorMs)})` : "Google"}.`,
+      `AI açıklaması: ${aiOk ? `açık (${showMs(promptWarmMs)})` : "kapalı"}.`
+    ].join(" ");
+    let message = summary;
+    if (msg.timedOut === true) {
+      message = "Kurulum 2 saat içinde tamamlanmadı. İnternet bağlantını denetleyip kurulum sayfasından yeniden başlat.";
+    } else if (stalled) {
+      message = msg.resumed === true
+        ? "Kurulum yarıda kaldı. Kurulum sayfasından yeniden başlat."
+        : "İndirme başlamadı ya da yarıda kesildi. Kurulum sayfasından yeniden başlat.";
+    } else if (!usable) {
+      message = "Bu bilgisayarda kurulabilecek bir cihaz içi model yok. Altyazı Koçu, Google çevirisiyle çalışmaya devam eder.";
+    }
+    if (failed && usable) message += ` Hazır olan kısım ayarlandı. ${summary}`;
+
+    await writeSetup((now) => {
+      if (now.state !== "running" || now.startedAt !== msg.id) return null;
+      // Rozet durumdan önce yazılır: durumu izleyen açık bir sayfa rozeti hemen kaldırabilsin.
+      setBadge(failed ? "!" : "✓");
+      return {
+        ...now,
+        state: failed ? "failed" : "done",
+        step: "",
+        translator,
+        model,
+        translatorProgress: translator === "available" ? 1 : now.translatorProgress,
+        modelProgress: model === "available" ? 1 : now.modelProgress,
+        finishedAt: Date.now(),
+        message,
+        result
+      };
+    });
+    await closeOffscreenIfUnused();
+  }
+
+  // Worker her uyandığında: "running" kalmış kurulum süresini aştıysa kapatılır; aşmadıysa
+  // offscreen'deki iş sürüyor mu diye bakılır (aynı kimlikle yeniden istemek zararsızdır).
+  // Belge yoksa tarayıcı kapanıp açılmıştır: hazır olan ölçülür, olmayan "yarıda kaldı" sayılır.
+  async function resumeSetup() {
+    const cur = await getSetup();
+    if (cur.state !== "running") return;
+    if (Date.now() >= cur.startedAt + SETUP_LIMIT_MS) {
+      await failSetup(cur.startedAt, "Kurulum 2 saat içinde tamamlanmadı. İnternet bağlantını denetleyip kurulum sayfasından yeniden başlat.");
+      await closeOffscreenIfUnused();
+      return;
+    }
+    try {
+      await launchSetup(cur, !(await hasOffscreen()));
+    } catch {
+      await failSetup(cur.startedAt, "Kurulum yarıda kaldı. Kurulum sayfasından yeniden başlat.");
+    }
+  }
+
+  // "AI'yi kaldır": eklentinin cihaz içi AI ile bütün bağını keser. Diskteki model dosyası
+  // Chrome'a aittir; onu silen bir API yoktur.
+  async function aiShutdown() {
+    aiEpoch++;
+    const stored = (await chrome.storage.local.get("settings")).settings;
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      ...(isPlainObject(stored) ? stored : {}),
+      aiEnabled: false,
+      translationEngine: "google"
+    };
+    // Bellekteki ayar hemen değişir: bu andan sonra gelen hiçbir istek modele gitmez.
+    settingsPromise = Promise.resolve(settings);
+    await writeSetup(() => ({ ...SETUP_IDLE }));
+
+    try { await offscreenCreating; } catch { /* oluşturulamadıysa kapatacak bir şey yok */ }
+    try {
+      if (await hasOffscreen()) {
+        // Belge kapanınca oturumlar zaten ölür; yine de önce açıkça yok edilir ve süren kurulum iptal edilir.
+        await withTimeout(chrome.runtime.sendMessage({ target: "offscreen", type: "shutdown" }), 3000, () => fail("Zaman aşımı"));
+      }
+    } catch { /* belge yine de kapatılır */ }
+    await closeOffscreen();
+    await chrome.storage.local.set({ settings });
+
+    await loadPersist();
+    persist.dirty.delete("aiCache");
+    persist.data.aiCache = {};
+    persist.chain = persist.chain
+      .then(() => chrome.storage.local.set({ aiCache: {} }))
+      .then(() => chrome.storage.local.remove("aiBench"))
+      .catch((err) => console.warn(LOG, "AI verileri temizlenemedi", err));
+    await persist.chain;
+    aiNegative.clear();
+    deviceBackoff.clear();
+    deviceSlow.clear();
+    setBadge("");
+    return { offscreenClosed: !(await hasOffscreen()) };
+  }
+
   // ---------------------------------------------------------------- kelime defteri
 
   let writeChain = Promise.resolve();
@@ -762,8 +1065,10 @@
     const run = writeChain.then(async () => {
       const stored = (await chrome.storage.local.get("words")).words;
       const words = Array.isArray(stored) ? stored.filter(isPlainObject) : [];
-      const { next, result } = mutator(words);
-      if (next) await chrome.storage.local.set({ words: next });
+      const { next, result, synced, extra } = mutator(words);
+      // 0.22: yerel yazımda değişen kayıtlara updatedAt vurulur, eşitleme kuyruğu ve silme kayıtları
+      // (tombstone) words ile aynı yazımda saklanır. `synced` → değişiklik zaten sunucudan geldi.
+      if (next) await chrome.storage.local.set({ words: next, ...(synced ? extra : await cloud?.localWrite(words, next)) });
       return result;
     });
     writeChain = run.catch(() => {});
@@ -775,18 +1080,52 @@
   const REVIEW_INTERVAL_DAYS = [0, 1, 2, 4, 8, 16];
   const DAY_MS = 24 * 60 * 60 * 1000;
 
+  // Puanla öğrenme (0.20 / 0.21): doğru cevap oyuna göre puan kazandırır, yanlış düşürür; bir kelime
+  // bir günde en çok SCORE_DAY_CAP kazanır; SCORE_MAX'a ulaşınca kendiliğinden "biliyorum" olur.
+  const SCORE_MAX = 100;
+  const SCORE_DAY_CAP = 40;
+  const SCORE_WRONG = 10;
+  const SCORE_UNDO = 40; // biliyorum → bilmiyorum geri alındığında kalan puan
+  const SCORE_GAIN_DEFAULT = 8;
+  const SCORE_GAIN = {
+    cards: 6, match: 8, choice: 10, cloze: 12, listen: 14, typing: 15,
+    memory: 8, speed: 6, scramble: 12, guess: 12, sentence: 12, listenChoice: 10
+  };
+  const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  // Kullanıcının yerel takvim günü ("YYYY-MM-DD"); günlük puan sınırı buna göre sıfırlanır.
+  function dayKey(ts) {
+    const d = new Date(ts);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
   function reviewFields(raw) {
     const int = (v, max) => {
       const n = Number(v);
       return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), max) : 0;
     };
+    const scoreDay = typeof raw?.scoreDay === "string" && DAY_KEY_RE.test(raw.scoreDay) ? raw.scoreDay : "";
     return {
       box: int(raw?.box, REVIEW_MAX_BOX),
       due: int(raw?.due, Number.MAX_SAFE_INTEGER),
       correct: int(raw?.correct, 1e9),
       wrong: int(raw?.wrong, 1e9),
-      lastReviewed: int(raw?.lastReviewed, Number.MAX_SAFE_INTEGER)
+      lastReviewed: int(raw?.lastReviewed, Number.MAX_SAFE_INTEGER),
+      score: int(raw?.score, SCORE_MAX),
+      scoreDay,
+      scoreDayGain: scoreDay ? int(raw?.scoreDayGain, SCORE_DAY_CAP) : 0,
+      masteredAt: int(raw?.masteredAt, Number.MAX_SAFE_INTEGER)
     };
+  }
+
+  // Yeni eklenen kaydın puanı durumuyla tutarlı olmalı: "zaten biliyorum" → tam puan; bilmiyorum
+  // kaydı tam puanla gelemez (eşik ancak oyunla aşılır).
+  function settleNewScore(entry, trustScore) {
+    if (!trustScore) Object.assign(entry, { score: 0, scoreDay: "", scoreDayGain: 0, masteredAt: 0 });
+    if (entry.learned) entry.score = SCORE_MAX;
+    else if (entry.score >= SCORE_MAX) entry.score = SCORE_MAX - 1;
+    return entry;
   }
 
   function sanitizeEntry(raw) {
@@ -829,6 +1168,8 @@
     return mutateWords((words) => {
       const index = words.findIndex((w) => w.id === entry.id);
       if (index === -1) {
+        // Yeni kayıt puanını mesajdan alamaz: bilmiyorum 0'dan başlar, "zaten biliyorum" 100 yazılır.
+        settleNewScore(entry, false);
         return { next: [...words, entry], result: { entry } };
       }
       const old = words[index];
@@ -876,6 +1217,11 @@
       if (patch.learned === false && old.learned === true) {
         entry.box = 0;
         entry.due = 0;
+        // puan eşiğin epey altına iner; kelime oyunlarla yeniden kazanılır (0.20)
+        entry.score = SCORE_UNDO;
+      } else if (patch.learned === true && old.learned !== true) {
+        // yalnızca "geri al" akışı (yanlışlıkla bilmiyorum yapılan kelime): durumla tutarlı tam puan
+        entry.score = SCORE_MAX;
       }
       const next = words.slice();
       next[index] = entry;
@@ -883,9 +1229,13 @@
     });
   }
 
-  function reviewWord(rawId, correct) {
+  // game: oyunun kimliği (puan tablosu SCORE_GAIN; bilinmeyen → varsayılan). hint: yardımla verilen
+  // cevap — puan ne artar ne düşer. Yanıt: { entry, delta, promoted, capped }.
+  function reviewWord(rawId, correct, rawGame, rawHint) {
     if (typeof rawId !== "string" || !rawId || rawId.length > LIMITS.word) throw fail("Geçersiz kelime kimliği");
     if (typeof correct !== "boolean") throw fail("Geçersiz tekrar sonucu");
+    const gain = typeof rawGame === "string" && Object.hasOwn(SCORE_GAIN, rawGame) ? SCORE_GAIN[rawGame] : SCORE_GAIN_DEFAULT;
+    const hint = rawHint === true;
     return mutateWords((words) => {
       const index = words.findIndex((w) => w.id === rawId);
       if (index === -1) throw fail("Kelime bulunamadı");
@@ -893,17 +1243,37 @@
       const r = reviewFields(old);
       const now = Date.now();
       const box = correct ? Math.min(r.box + 1, REVIEW_MAX_BOX) : 0;
+
+      const today = dayKey(now);
+      const gainedToday = r.scoreDay === today ? r.scoreDayGain : 0;
+      let delta = 0;
+      let capped = false;
+      if (!hint && correct) {
+        const want = Math.min(gain, SCORE_MAX - r.score);
+        delta = Math.min(want, Math.max(0, SCORE_DAY_CAP - gainedToday));
+        capped = delta < want; // günlük sınır kazancı kesti (tamamen ya da kısmen)
+      } else if (!hint) {
+        delta = -Math.min(SCORE_WRONG, r.score);
+      }
+      const score = r.score + delta;
+      const promoted = score >= SCORE_MAX && old.learned !== true;
+
       const entry = {
         ...old,
         box,
         due: now + REVIEW_INTERVAL_DAYS[box] * DAY_MS,
         correct: r.correct + (correct ? 1 : 0),
         wrong: r.wrong + (correct ? 0 : 1),
-        lastReviewed: now
+        lastReviewed: now,
+        score,
+        scoreDay: today,
+        scoreDayGain: gainedToday + Math.max(0, delta),
+        masteredAt: promoted ? now : r.masteredAt
       };
+      if (promoted) entry.learned = true;
       const next = words.slice();
       next[index] = entry;
-      return { next, result: { entry } };
+      return { next, result: { entry, delta, promoted, capped } };
     });
   }
 
@@ -927,6 +1297,8 @@
         const index = indexById.get(entry.id);
         if (index === undefined) {
           indexById.set(entry.id, next.length);
+          // puan alanları temizlenmiş haliyle korunur; durumla çelişen değer düzeltilir
+          settleNewScore(entry, true);
           next.push(entry);
           added++;
           continue;
@@ -1020,9 +1392,85 @@
     return {};
   }
 
+  // ---------------------------------------------------------------- tanılama
+  // İçerik betikleri (yalnızca video gören çerçeveler) durum özetlerini bildirir; popup sekme
+  // başına toplanmış özeti ister. Özetlerde altyazı metni ya da adres yoktur. storage.session'da
+  // tutulur ki worker uyuyup uyanınca kaybolmasın.
+
+  const DIAG_KEY = "akDiag";
+  const DIAG_MAX_TABS = 30;
+  const DIAG_TTL_MS = 30 * 60 * 1000;
+  let diagChain = Promise.resolve();
+
+  function diagUpdate(fn) {
+    const run = async () => {
+      if (!chrome.storage.session) return;
+      const all = (await chrome.storage.session.get(DIAG_KEY))?.[DIAG_KEY];
+      const map = isPlainObject(all) ? all : {};
+      if (fn(map) === false) return;
+      await chrome.storage.session.set({ [DIAG_KEY]: map });
+    };
+    diagChain = diagChain.then(run, run).catch(() => {});
+    return diagChain;
+  }
+
+  async function diagReport(msg, sender) {
+    const tabId = sender?.tab?.id;
+    const frameId = sender?.frameId;
+    const report = msg.report;
+    if (!Number.isInteger(tabId) || !Number.isInteger(frameId) || !isPlainObject(report)) return {};
+    if (JSON.stringify(report).length > 6000) return {};
+    await diagUpdate((map) => {
+      const now = Date.now();
+      const tab = isPlainObject(map[tabId]) ? map[tabId] : (map[tabId] = {});
+      // üst çerçeve yeniden yüklendiyse eski alt çerçeve kayıtları geçersizdir
+      if (frameId === 0 && tab[0] && tab[0].report?.born !== report.born) {
+        for (const k of Object.keys(tab)) delete tab[k];
+      }
+      tab[frameId] = { at: now, report };
+      const ids = Object.keys(map);
+      for (const id of ids) {
+        const newest = Math.max(0, ...Object.values(map[id] || {}).map((f) => Number(f?.at) || 0));
+        if (now - newest > DIAG_TTL_MS) delete map[id];
+      }
+      const left = Object.keys(map);
+      if (left.length > DIAG_MAX_TABS) {
+        left
+          .map((id) => [id, Math.max(0, ...Object.values(map[id]).map((f) => Number(f?.at) || 0))])
+          .sort((a, b) => a[1] - b[1])
+          .slice(0, left.length - DIAG_MAX_TABS)
+          .forEach(([id]) => delete map[id]);
+      }
+    });
+    return {};
+  }
+
+  async function diagnostics(msg) {
+    const tabId = msg.tabId;
+    if (!Number.isInteger(tabId)) throw fail("Geçersiz sekme");
+    await diagChain;
+    const all = (await chrome.storage.session?.get(DIAG_KEY))?.[DIAG_KEY];
+    const tab = isPlainObject(all) && isPlainObject(all[tabId]) ? all[tabId] : {};
+    const frames = Object.entries(tab)
+      .map(([frameId, f]) => ({ frameId: Number(frameId), at: Number(f?.at) || 0, report: f?.report }))
+      .filter((f) => isPlainObject(f.report))
+      .sort((a, b) => a.frameId - b.frameId);
+    return { frames };
+  }
+
+  chrome.tabs?.onRemoved?.addListener((tabId) => {
+    diagUpdate((map) => {
+      if (!(tabId in map)) return false;
+      delete map[tabId];
+      return true;
+    });
+  });
+
   // ---------------------------------------------------------------- mesajlar
 
   const handlers = {
+    diagReport,
+    diagnostics,
     async translate(msg) {
       const text = readText(msg, "text", LIMITS.text);
       const { translation, detectedLang, engine } = await routedTranslate({ text, ...readLangs(msg) });
@@ -1031,13 +1479,16 @@
     lookup,
     aiWord,
     aiWarm,
+    aiSetupStart,
+    aiSetupDownloadFailed,
+    aiShutdown,
     clearCache,
     speak,
     stopSpeak,
     saveWord: (msg) => saveWord(msg.entry),
     removeWord: (msg) => removeWord(msg.id),
     updateWord: (msg) => updateWord(msg.id, msg.patch),
-    reviewWord: (msg) => reviewWord(msg.id, msg.correct),
+    reviewWord: (msg) => reviewWord(msg.id, msg.correct, msg.game, msg.hint),
     importWords: (msg) => importWords(msg.entries),
     clearWords: () => clearWords()
   };
@@ -1048,7 +1499,9 @@
       if (!isPlainObject(msg) || typeof msg.type !== "string") throw fail("Geçersiz mesaj");
       const handler = Object.hasOwn(handlers, msg.type) ? handlers[msg.type] : null;
       if (!handler) throw fail(`Bilinmeyen mesaj tipi: ${msg.type.slice(0, 40)}`);
-      return { ok: true, ...(await handler(msg)) };
+      // Kurulum ve kaldırma yalnızca eklentinin kendi sayfalarından istenebilir (içerik betiğinden değil).
+      if (PAGE_ONLY.includes(msg.type) && !isExtensionPage(sender)) throw fail("Yetkisiz gönderen");
+      return { ok: true, ...(await handler(msg, sender)) };
     } catch (err) {
       if (!err?.expected) console.warn(LOG, err);
       const res = { ok: false, error: err?.expected ? err.message : "Beklenmeyen bir hata oluştu" };
@@ -1057,14 +1510,26 @@
     }
   }
 
+  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics"];
+
+  function isExtensionPage(sender) {
+    return typeof sender?.url === "string" && sender.url.startsWith(chrome.runtime.getURL(""));
+  }
+
   function isOffscreenSender(sender) {
     return sender?.id === chrome.runtime.id && !sender.tab && sender.url === chrome.runtime.getURL(OFFSCREEN_PATH);
   }
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (isPlainObject(msg) && "target" in msg) {
-      // target'lı mesajlar başka bir bağlam içindir; tek istisna offscreen'in boşta bildirimi.
-      if (msg.target === "worker" && msg.type === "offscreenIdle" && isOffscreenSender(sender)) closeOffscreen();
+      // target'lı mesajlar başka bir bağlam içindir; tek istisna offscreen belgenin worker'a bildirimleri.
+      if (msg.target !== "worker" || !isOffscreenSender(sender)) return false;
+      if (msg.type === "offscreenIdle") closeOffscreenUnlessSetup();
+      if (msg.type === "setupProgress") setupProgress(msg).catch(() => {});
+      if (msg.type === "setupDone") {
+        setupDone(msg).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+        return true;
+      }
       return false;
     }
     handleMessage(msg, sender).then(sendResponse);
@@ -1083,11 +1548,31 @@
       aiNegative.clear();
       deviceBackoff.clear();
     }
-    if (!offscreenWanted(settings)) closeOffscreen();
+    if (!offscreenWanted(settings)) closeOffscreenIfUnused();
   });
+
+  // 0.19 geçişi (bir kez): eski varsayılan kalınlık 600 → 500. Kullanıcının bilerek seçtiği
+  // diğer değerlere dokunulmaz. settingsVersion yoksa/1 ise çalışır, ardından 2 yazılır.
+  function migrateSettings(settings) {
+    if (!isPlainObject(settings) || Number(settings.settingsVersion) >= 2) return null;
+    const next = { ...settings, settingsVersion: 2 };
+    if (next.fontWeight === 600) next.fontWeight = 500;
+    return next;
+  }
+
+  const settingsMigrated = (async () => {
+    try {
+      const { settings } = await chrome.storage.local.get("settings");
+      const next = migrateSettings(settings);
+      if (next) await chrome.storage.local.set({ settings: next });
+    } catch (err) {
+      console.warn(LOG, err);
+    }
+  })();
 
   chrome.runtime.onInstalled.addListener(async () => {
     try {
+      await settingsMigrated; // eksik anahtarlar eklenmeden önce: yoksa settingsVersion 2 yazılır, 600 kalır
       const { settings, words } = await chrome.storage.local.get(["settings", "words"]);
       const patch = {};
       if (!isPlainObject(settings)) {
@@ -1101,4 +1586,19 @@
       console.warn(LOG, err);
     }
   });
+
+  // 0.22: hesap mesajları (authSignUp, authSignIn, authSignOut, authResetPassword, authDeleteAccount,
+  // syncNow, cloudStatus …) sync.js'ten gelir ve yalnızca eklenti sayfalarından kabul edilir. Hesap
+  // zorunluysa ve giriş yoksa kelime yazan mesajlar {ok:false, code:"auth-required"} ile reddedilir.
+  try {
+    cloud = globalThis.AKSync?.create({ fail, mutateWords, sanitizeEntry, isExtensionPage, DEFAULT_SETTINGS }) ?? null;
+    if (cloud) {
+      cloud.guard(handlers);
+      Object.assign(handlers, cloud.handlers);
+    }
+  } catch (err) {
+    console.warn(LOG, "eşitleme başlatılamadı", err);
+  }
+
+  resumeSetup().catch((err) => console.warn(LOG, err));
 })();

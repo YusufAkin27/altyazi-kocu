@@ -67,7 +67,7 @@
   }
 
   function bind() {
-    $("brand-mark").append(AK.brandMark(28));
+    $("brand-mark").append(AK.brandMark(28, { draw: true }));
 
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     for (const tab of tabs) {

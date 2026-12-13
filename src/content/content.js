@@ -28,7 +28,7 @@
     position: "bottom",
     offsetY: 14,
     fontFamily: "sans",
-    fontWeight: 600,
+    fontWeight: 500,
     textShadow: true,
     originalColor: "#ffffff",
     translationColor: "#f2d9a0",
@@ -36,12 +36,18 @@
     colorNew: "#8ecbff",
     clickToSave: true,
     speakOnClick: true,
-    speechRate: 0.9
+    speechRate: 0.9,
+    bgStyle: "box",       // "box" | "line" | "none"
+    boxRadius: 8,         // px, 0–20
+    maxWidth: 80,         // video genişliğinin %'si, 40–95
+    lineGap: 0.25,        // em, orijinal ile çeviri arası, 0–0.8
+    subPos: null,         // {x, y}: kutu merkezi, videoya oranla 0–1 (null: position/offsetY)
+    settingsVersion: 2
   };
 
   const FONT_STACKS = {
-    sans: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif',
-    serif: 'Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", "Noto Serif", serif'
+    sans: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif',
+    serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif'
   };
 
   const KEY_CODES = ["KeyQ", "KeyA", "KeyD", "KeyW", "KeyE", "KeyR"];
@@ -59,8 +65,25 @@
     ".fp-captions",
     ".bmpui-ui-subtitle-overlay",
     ".mejs__captions-layer",
-    ".ytp-caption-window-container"
+    ".ytp-caption-window-container",
+    // gerçek oynatıcılarda görülenler (Vimeo, Vidstack, THEOplayer, dash.js TTML, Kaltura, Prime Video…)
+    ".vp-captions",
+    ".vds-captions",
+    ".theoplayer-texttracks",
+    "#ttml-rendering-div",
+    ".playkit-subtitles",
+    ".atvwebplayersdk-captions-overlay",
+    ".dss-subtitle-renderer-wrapper",
+    ".clpp-text-container",
+    ".rmp-cc-area"
   ];
+
+  // Bilinmeyen oynatıcılar için ad sezgisi: sınıf/id/etiket adında altyazı çağrışımı.
+  const HEUR_NAME = /caption|subtitle|subtitulo|untertitel|sous-?titre|altyaz|timed-?text|text-?tracks?|(^|[^a-z])(subs?|cues?|ttml|vtt)([^a-z]|$)/;
+  // Altyazı katmanı olamayacak adlar (düğme, menü, ayar, reklam sayacı…). "subtitle" içindeki "title" sayılmaz.
+  const HEUR_NOT = /button|btn|menu|icon|setting|toggle|select|option|tooltip|control|label|title|heading|dialog|modal|style|font|size|color|countdown|error|loading|spinner|poster|thumb|preview|search|input|upload|download|(^|[^a-z])ads?([^a-z]|$)/;
+  const HEUR_SKIP_TAGS = new Set(["BUTTON", "INPUT", "SELECT", "OPTION", "LABEL", "A", "STYLE", "SCRIPT", "TRACK", "VIDEO", "AUDIO", "LI", "UL", "OL", "MENU", "SVG", "svg", "PATH", "path", "IMG", "CANVAS", "IFRAME", "FORM", "TEXTAREA", "SOURCE", "LINK", "META", "TEMPLATE"]);
+  const HEUR_INSIDE = "button,a[href],select,label,menu,[role=button],[role=menu],[role=menuitem],[role=menuitemradio],[role=listbox],[role=option],[role=tooltip],[role=dialog],[role=slider]";
 
   const SEEK_OFFSET_MS = 10;      // cue başına tam sınırdan değil, biraz içinden sar
   const PAUSE_LEAD_MS = 80;       // cue bitişinden bu kadar önce durdur
@@ -427,7 +450,7 @@
   const isNetflix = location.hostname.endsWith("netflix.com");
   const KEY_SET = new Set(KEY_CODES);
   const CAPTION_SELECTOR = CAPTION_SELECTORS.join(",");
-  const NO_SOURCE = Object.freeze({ kind: "none", origin: "", key: "none", cues: [], needsDom: false, lang: "" });
+  const NO_SOURCE = Object.freeze({ kind: "none", origin: "", key: "none", cues: [], needsDom: false, native: false, lang: "" });
 
   const siteHost = (() => {
     try {
@@ -443,6 +466,9 @@
     settings: { ...DEFAULT_SETTINGS },
     words: new Map(),       // id → learned
     wordData: new Map(),    // id → {translation, alternatives} (kayıtlı çeviri kartta anında gösterilir)
+    wordScore: new Map(),   // id → öğrenme puanı (0–100; kayıtta yoksa 0)
+    drag: null,             // altyazı kutusu sürükleniyor
+    dragEndAt: 0,
     aiMemo: new Map(),      // from|to|id → başarılı aiWord yanıtı
     lang: { code: "", votes: new Map() }, // oturumda algılanan kaynak dil
     revealed: false,        // bulanık çeviri bu cue için açıldı
@@ -464,9 +490,12 @@
     lastT: 0,
     pendingSeek: null,      // {ms, at}
 
-    dom: { containers: [], observer: null, text: "", seen: false, live: null, history: [], suppressUntil: 0, preSeekT: 0 },
+    dom: { containers: [], known: 0, observer: null, text: "", seen: false, live: null, history: [], suppressUntil: 0, preSeekT: 0 },
     bridge: { tracks: [], verifiedId: null, mismatch: 0, lastMismatch: "", helloSent: false, seq: 0, pending: new Map() },
-    tt: { track: null, sig: "", cues: [], ids: new WeakMap(), nextId: 1, choice: null, off: null },
+    tt: { track: null, sig: "", cues: [], ids: new WeakMap(), nextId: 1, choice: null, off: null, meta: new WeakSet() },
+    deep: { roots: [], videos: [], lastScan: -1e9, empty: 0, off: [] }, // açık shadow root'lar ve içlerindeki videolar
+    heur: { sigs: new Map(), confirmed: [], lastT: -1, hidden: new Set() }, // sezgisel altyazı kapsayıcıları
+    diag: { last: "", lastAt: 0, timer: 0, error: "", sentEmpty: false },
 
     absentMs: 0,
     domAbsent: false,       // oynatıcının altyazısı kapalı görünüyor
@@ -475,7 +504,7 @@
 
     tr: { cache: new Map(), fails: 0, toasted: false },
     frames: { children: new Map(), lastReported: null },
-    timers: { hk: 0, scan: 0, tr: 0, evalT: 0, domRead: 0, toast: 0, wake: 0, beat: 0, raf: 0, posRaf: 0 },
+    timers: { hk: 0, scan: 0, deep: 0, diag: 0, tr: 0, evalT: 0, domRead: 0, toast: 0, wake: 0, beat: 0, raf: 0, posRaf: 0 },
     videoObserver: null,
     resizeObserver: null,
     warned: 0
@@ -485,7 +514,7 @@
     host: null, root: null, layer: null, sub: null, orig: null, trans: null,
     badge: null, badgeState: null, badgeMode: null, toast: null,
     ready: false, renderedCue: null, renderedText: null, boxSig: "", offX: 0, offY: 0,
-    card: null, lastWake: 0, segmenter: undefined
+    card: null, lastWake: 0, segmenter: undefined, shadowStyles: []
   };
 
   const disposers = { base: [], run: [], video: [], session: [] };
@@ -507,6 +536,9 @@
       shutdown();
       return;
     }
+    try {
+      S.diag.error = String((err && err.name) || "Error") + ": " + String((err && err.message) || err).slice(0, 120);
+    } catch { /* yoksay */ }
     if (S.warned < 5) {
       S.warned++;
       console.warn(TAG, err);
@@ -602,7 +634,16 @@
     s.translationScale = Pure.clampNum(s.translationScale, 0.5, 1.2, D.translationScale);
     s.bgOpacity = Pure.clampNum(s.bgOpacity, 0, 1, D.bgOpacity);
     s.offsetY = Pure.clampNum(s.offsetY, 4, 40, D.offsetY);
-    s.fontWeight = Math.round(Pure.clampNum(s.fontWeight, 400, 800, D.fontWeight) / 100) * 100;
+    s.fontWeight = Math.round(Pure.clampNum(s.fontWeight, 300, 800, D.fontWeight) / 100) * 100;
+    s.bgStyle = s.bgStyle === "line" || s.bgStyle === "none" ? s.bgStyle : "box";
+    s.boxRadius = Pure.clampNum(s.boxRadius, 0, 20, D.boxRadius);
+    s.maxWidth = Pure.clampNum(s.maxWidth, 40, 95, D.maxWidth);
+    s.lineGap = Pure.clampNum(s.lineGap, 0, 0.8, D.lineGap);
+    const sp = s.subPos;
+    s.subPos =
+      sp && typeof sp === "object" && Number.isFinite(sp.x) && Number.isFinite(sp.y)
+        ? { x: Math.min(1, Math.max(0, sp.x)), y: Math.min(1, Math.max(0, sp.y)) }
+        : null;
     s.speechRate = Pure.clampNum(s.speechRate, 0.5, 1.3, D.speechRate);
     s.position = s.position === "top" ? "top" : "bottom";
     s.fontFamily = s.fontFamily === "serif" ? "serif" : "sans";
@@ -652,7 +693,7 @@
     maybeWarmAi();
     render();
     scheduleTranslate();
-    if (UI.card && prev.position !== next.position) positionCard(UI.card);
+    if (UI.card) positionCard(UI.card);
     tick();
   }
 
@@ -669,10 +710,13 @@
   function setWords(list) {
     const words = new Map();
     const data = new Map();
+    const scores = new Map();
     if (Array.isArray(list)) {
       for (const w of list) {
         if (!w || typeof w.id !== "string") continue;
         words.set(w.id, w.learned === true);
+        const sc = Math.round(Number(w.score));
+        if (sc > 0) scores.set(w.id, Math.min(100, sc));
         if (typeof w.translation === "string" && w.translation && w.targetLang === S.settings.targetLang) {
           data.set(w.id, { translation: w.translation, alternatives: Array.isArray(w.alternatives) ? w.alternatives : [] });
         }
@@ -684,6 +728,7 @@
     }
     S.words = words;
     S.wordData = data;
+    S.wordScore = scores;
     refreshWordMarks();
     if (UI.card) fillCard(UI.card);
   }
@@ -727,7 +772,116 @@
    * 6. Yaşam döngüsü: boşta → video var → video bağlı → oturum
    * ════════════════════════════════════════════════════════════════════ */
 
-  const videoList = document.getElementsByTagName("video"); // canlı koleksiyon
+  const videoList = document.getElementsByTagName("video"); // canlı koleksiyon (shadow DOM dışı)
+
+  /* ── Shadow DOM: web component oynatıcılarda video ve altyazı katmanı shadow root içindedir ── */
+
+  function shadowRootOf(e) {
+    if (e.shadowRoot) return e.shadowRoot;
+    // kapalı (closed) kökler: yalnızca özel öğelerde ve API varsa
+    if (e.localName.indexOf("-") > 0) {
+      try {
+        if (chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === "function") return chrome.dom.openOrClosedShadowRoot(e) || null;
+      } catch { /* yoksay */ }
+    }
+    return null;
+  }
+
+  // Belgeyi bir kez dolaşıp shadow root'ları ve içlerindeki videoları toplar (seyrek çağrılır).
+  function scanDeep() {
+    const d = S.deep;
+    d.lastScan = performance.now();
+    const roots = [];
+    const videos = [];
+    let budget = 40000;
+    const visit = (root, depth) => {
+      const all = root.querySelectorAll("*");
+      for (let i = 0; i < all.length; i++) {
+        if (--budget < 0 || roots.length >= 80) return;
+        const e = all[i];
+        if (e === UI.host) continue;
+        const sr = shadowRootOf(e);
+        if (!sr) continue;
+        roots.push(sr);
+        const vs = sr.querySelectorAll("video");
+        for (let k = 0; k < vs.length; k++) videos.push(vs[k]);
+        if (depth < 6) visit(sr, depth + 1);
+      }
+    };
+    try {
+      visit(document, 0);
+    } catch { /* yoksay */ }
+    const changed = roots.length !== d.roots.length || videos.length !== d.videos.length ||
+      roots.some((r, i) => r !== d.roots[i]) || videos.some((v, i) => v !== d.videos[i]);
+    d.roots = roots;
+    d.videos = videos;
+    d.empty = videos.length ? 0 : d.empty + 1;
+    if (changed) bindDeepRoots();
+  }
+
+  // Medya olayları shadow sınırını aşmaz: video içeren köklere ayrıca kulak ver.
+  function bindDeepRoots() {
+    const d = S.deep;
+    for (const off of d.off.splice(0)) {
+      try {
+        off();
+      } catch { /* yoksay */ }
+    }
+    if (!S.running) return;
+    const h = guard(kick);
+    for (const root of d.roots) {
+      if (!root.querySelector("video")) continue;
+      for (const type of ["play", "loadedmetadata", "timeupdate"]) {
+        root.addEventListener(type, h, true);
+        d.off.push(() => root.removeEventListener(type, h, true));
+      }
+      if (S.videoObserver) {
+        try {
+          S.videoObserver.observe(root, { childList: true, subtree: true });
+        } catch { /* yoksay */ }
+      }
+    }
+  }
+
+  function anyVideo() {
+    if (videoList.length) return true;
+    const dv = S.deep.videos;
+    for (let i = 0; i < dv.length; i++) if (dv[i].isConnected) return true;
+    return false;
+  }
+
+  // Işık DOM'unda video yokken: sayfa değiştikçe, aralığı büyüyen seyrek bir derin tarama.
+  function scheduleDeepScan() {
+    if (S.timers.deep || !S.running) return;
+    const d = S.deep;
+    const gap = Math.min(16000, 2000 << Math.min(d.empty, 3));
+    S.timers.deep = setTimeout(
+      guard(() => {
+        S.timers.deep = 0;
+        scanDeep();
+        if (anyVideo()) kick();
+      }),
+      Math.max(400, gap - (performance.now() - d.lastScan))
+    );
+  }
+
+  function queryAllDeep(selector) {
+    const out = [];
+    try {
+      const found = document.querySelectorAll(selector);
+      for (let i = 0; i < found.length; i++) out.push(found[i]);
+    } catch {
+      return out;
+    }
+    for (const root of S.deep.roots) {
+      if (!root.host || !root.host.isConnected) continue;
+      try {
+        const found = root.querySelectorAll(selector);
+        for (let i = 0; i < found.length; i++) out.push(found[i]);
+      } catch { /* yoksay */ }
+    }
+    return out;
+  }
 
   function startRun() {
     if (S.running || S.dead) return;
@@ -742,7 +896,8 @@
     listen("run", document, "loadedmetadata", kick, true);
     listen("run", document, "timeupdate", kick, true);
     watchForVideos();
-    if (videoList.length) kick();
+    kick();
+    scheduleDiag();
   }
 
   function stopRun() {
@@ -753,12 +908,22 @@
     setSession(false);
     if (S.dom.observer) S.dom.observer.disconnect();
     S.dom.containers = [];
+    S.heur.confirmed = [];
+    S.heur.sigs.clear();
+    for (const off of S.deep.off.splice(0)) {
+      try {
+        off();
+      } catch { /* yoksay */ }
+    }
+    S.deep.roots = [];
+    S.deep.videos = [];
     dispose("run");
     for (const name of Object.keys(S.timers)) clearTimer(name);
     removePageStyle();
     if (UI.host) UI.host.remove();
     S.frames.children.clear();
     reportUp();
+    scheduleDiag();
   }
 
   // Oturum yokken tek sürekli maliyet bu gözlemcidir; geri çağrısı yalnızca tek seferlik
@@ -767,6 +932,12 @@
     if (S.videoObserver || !document.documentElement) return;
     S.videoObserver = new MutationObserver(guard(kick));
     S.videoObserver.observe(document.documentElement, { childList: true, subtree: true });
+    for (const root of S.deep.roots) {
+      if (!root.querySelector("video")) continue;
+      try {
+        S.videoObserver.observe(root, { childList: true, subtree: true });
+      } catch { /* yoksay */ }
+    }
   }
 
   function unwatchVideos() {
@@ -777,7 +948,10 @@
   // Olay güdümlü, en sık saniyede bir bakım. Sayfa sessizse hiçbir şey çalışmaz.
   function kick() {
     if (!S.running || S.timers.hk || S.timers.scan) return;
-    if (!videoList.length && !S.video) return;
+    if (!anyVideo() && !S.video) {
+      scheduleDeepScan();
+      return;
+    }
     const wait = HOUSEKEEP_MS - (performance.now() - S.lastHousekeep);
     S.timers.scan = setTimeout(
       guard(() => {
@@ -809,9 +983,15 @@
     const dt = Math.min(2000, now - S.lastHousekeep);
     S.lastHousekeep = now;
 
-    if (!videoList.length) {
+    // shadow root'lar: kaynak yokken sık, varken (ve yalnızca kök varsa) seyrek yeniden tara
+    const d = S.deep;
+    const deepGap = S.src.kind === "none" ? 3000 : d.roots.length ? 8000 : Infinity;
+    if (now - d.lastScan > deepGap) scanDeep();
+
+    if (!anyVideo()) {
       bindVideo(null);
       setSession(false);
+      scheduleDiag();
       return;
     }
     if (!S.bridge.helloSent) {
@@ -822,13 +1002,16 @@
     if (v !== S.video) bindVideo(v);
     if (!S.video) {
       setSession(false);
+      scheduleDiag();
       return;
     }
+    scanHeuristics();
     refreshDomContainers();
     readDomNow();
     evaluateSource();
     trackAbsence(dt);
     updateSession();
+    scheduleDiag();
     if (S.active) {
       positionOverlay();
       tick();
@@ -851,17 +1034,18 @@
     let best = null;
     let bestArea = 0;
     let curArea = 0;
-    for (let i = 0; i < videoList.length; i++) {
-      const v = videoList[i];
+    const consider = (v) => {
       const r = v.getBoundingClientRect();
-      if (r.width < 200 || r.height < 60 || !isVisible(v)) continue;
+      if (r.width < 200 || r.height < 60 || !isVisible(v)) return;
       const area = r.width * r.height;
       if (v === S.video) curArea = area;
       if (area > bestArea) {
         best = v;
         bestArea = area;
       }
-    }
+    };
+    for (let i = 0; i < videoList.length; i++) consider(videoList[i]);
+    for (const v of S.deep.videos) if (v.isConnected) consider(v);
     // küçük boyut oynamalarında video değiştirme
     if (curArea && bestArea <= curArea * 1.2) return S.video;
     return best;
@@ -993,6 +1177,7 @@
       ensureLoop();
     } else {
       dispose("session");
+      endDrag(false);
       clearTimer("raf");
       clearTimer("posRaf");
       clearTimer("tr");
@@ -1007,6 +1192,7 @@
     syncHousekeeping();
     reportUp();
     if (on) ensureHeartbeat();
+    scheduleDiag();
   }
 
   function shutdown() {
@@ -1034,15 +1220,19 @@
   /* ── 7a. Oynatıcının DOM altyazısı ── */
 
   function refreshDomContainers() {
-    let found;
-    try {
-      found = document.querySelectorAll(CAPTION_SELECTOR);
-    } catch {
-      return;
-    }
+    const found = queryAllDeep(CAPTION_SELECTOR);
     const tops = [];
     for (const el of found) {
       if (!el.parentElement || !el.parentElement.closest(CAPTION_SELECTOR)) tops.push(el);
+    }
+    S.dom.known = tops.length;
+    // sezgiyle doğrulanmış kapsayıcılar (bilinenlerle iç içe olmayanlar)
+    const h = S.heur;
+    if (h.confirmed.length) {
+      h.confirmed = h.confirmed.filter((el) => el.isConnected);
+      for (const el of h.confirmed) {
+        if (!tops.some((t) => t === el || containsDeep(t, el) || containsDeep(el, t))) tops.push(el);
+      }
     }
     const cur = S.dom.containers;
     if (tops.length === cur.length && tops.every((el, i) => el === cur[i])) return;
@@ -1156,12 +1346,210 @@
     pauseSafe(v);
   }
 
+  /* ── 7a′. Bilinmeyen oynatıcılar: sezgisel altyazı kapsayıcısı ──
+   * İki kanıt yolu vardır:
+   *  (1) metin eşleşmesi: bir text track'in / bridge track'inin o anki cue metnini birebir gösteren öğe;
+   *  (2) ad + davranış: adı altyazıyı çağrıştıran, video kutusunun içinde duran, düğme/menü olmayan
+   *      ve metni video ilerlerken değişen öğe.
+   * Yalnızca oynatıcının kendi alt ağacı taranır (video kutusundan belirgin büyük olmayan atalar). */
+
+  function playerScope(v) {
+    const vr = v.getBoundingClientRect();
+    const limit = vr.width * vr.height * 1.6 + 4000;
+    let best = v.parentNode;
+    let node = v;
+    for (let i = 0; i < 8; i++) {
+      let p = node.parentNode;
+      if (p && p.nodeType === 11) {
+        best = p; // shadow root: içindeki her şey oynatıcıya aittir
+        p = p.host;
+      }
+      if (!p || p.nodeType !== 1 || p === document.body || p === document.documentElement) break;
+      const r = p.getBoundingClientRect();
+      if (r.width * r.height > limit) break;
+      best = p;
+      node = p;
+    }
+    return best && typeof best.querySelectorAll === "function" ? best : null;
+  }
+
+  function heurName(e) {
+    let n = e.localName || "";
+    const c = e.getAttribute("class");
+    if (c) n += " " + c;
+    if (e.id) n += " " + e.id;
+    const t = e.getAttribute("data-testid") || e.getAttribute("data-purpose") || e.getAttribute("data-uia");
+    if (t) n += " " + t;
+    return n.toLowerCase().slice(0, 200);
+  }
+
+  function heurNamed(name) {
+    return HEUR_NAME.test(name) && !HEUR_NOT.test(name.replace(/subtitles?/g, " "));
+  }
+
+  function plausibleCaption(text) {
+    return text.length > 0 && text.length <= 300 && Pure.hasLetters(text);
+  }
+
+  // Şu an ekranda olması beklenen cue metinleri (track'lerden): DOM'da aranır.
+  function expectedTexts(v) {
+    const out = [];
+    try {
+      const list = v.textTracks;
+      for (let i = 0; list && i < list.length && out.length < 6; i++) {
+        const tr = list[i];
+        if (tr.mode === "disabled" || tr.kind === "chapters") continue;
+        const ac = tr.activeCues;
+        if (!ac || !ac.length) continue;
+        const parts = [];
+        for (let k = 0; k < ac.length && k < 4; k++) parts.push(Pure.stripCueTags(ac[k].text || ""));
+        const joined = Pure.cleanText(parts.join("\n"));
+        if (joined.length >= 2 && joined.length <= 400 && Pure.hasLetters(joined)) out.push(joined);
+      }
+    } catch { /* yoksay */ }
+    const t = nowMs();
+    for (const tr of S.bridge.tracks) {
+      if (out.length >= 8) break;
+      const i = Pure.findCueIndexAt(tr.cues, t);
+      if (i >= 0 && tr.cues[i].text.length >= 2) out.push(tr.cues[i].text);
+    }
+    return out;
+  }
+
+  function matchesExpected(text, expect) {
+    for (const x of expect) {
+      if (text.length <= x.length * 1.4 + 4 && Pure.textsMatch(x, text)) return true;
+    }
+    return false;
+  }
+
+  // Yalnızca bu metni taşıyan en üst ataya çık: cue öğesi her seferinde yeniden kurulsa da katman kalıcıdır.
+  function liftContainer(e, v) {
+    const text = e.textContent;
+    let cur = e;
+    for (let i = 0; i < 4; i++) {
+      const p = cur.parentElement;
+      if (!p || p.textContent !== text || containsDeep(p, v) || p.querySelector("video,button,input")) break;
+      cur = p;
+    }
+    return cur;
+  }
+
+  function inVideoBox(el, vr) {
+    let r = el.getBoundingClientRect();
+    if ((!r.width || !r.height) && el.firstElementChild) r = el.firstElementChild.getBoundingClientRect();
+    if (!r.width || !r.height) return true; // ölçülemiyor: ad ve davranışa güven
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    return cx >= vr.left - vr.width * 0.05 && cx <= vr.right + vr.width * 0.05 && cy >= vr.top - 4 && cy <= vr.bottom + vr.height * 0.15;
+  }
+
+  function scanHeuristics() {
+    const v = S.video;
+    const h = S.heur;
+    const src = S.src;
+    // yerel çizim (showing) ya da zaten DOM'a bağlı bir kaynak varken aramaya gerek yok
+    if (!v || src.kind === "dom" || (src.kind === "cue" && (src.needsDom || src.native))) return;
+    if (S.dom.seen && S.dom.containers.length) return;
+    // uzun süre aday çıkmadıysa seyrelt
+    h.runs = (h.runs || 0) + 1;
+    if (h.misses > 15 && h.runs % 5) return;
+    const scope = playerScope(v);
+    if (!scope) return;
+
+    const list = [];
+    const collect = (root) => {
+      const all = root.querySelectorAll("*");
+      for (let i = 0; i < all.length && list.length < 3000; i++) list.push(all[i]);
+    };
+    collect(scope);
+    for (const root of S.deep.roots) {
+      if (root !== scope && root.host && root.host.isConnected && containsDeep(scope, root.host)) collect(root);
+    }
+
+    const expect = expectedTexts(v);
+    const vr = v.getBoundingClientRect();
+    const t = v.currentTime;
+    const playing = !v.paused && !v.ended;
+    const seenSigs = new Set();
+    let lastCand = null;
+    let cands = 0;
+    let measured = 0;
+    for (let i = 0; i < list.length && cands < 12; i++) {
+      const e = list[i];
+      if (e === UI.host || HEUR_SKIP_TAGS.has(e.tagName)) continue;
+      if (lastCand && lastCand.contains(e)) continue;
+      const name = heurName(e);
+      const named = heurNamed(name);
+      let text = null;
+      let byText = false;
+      let byBehavior = false;
+      if (!named) {
+        if (e.childElementCount > 8) continue;
+        const raw = e.textContent;
+        if (!raw || raw.length < 2 || raw.length > 500) continue;
+        text = Pure.cleanText(extractText(e));
+        if (expect.length && matchesExpected(text, expect)) {
+          byText = true;
+        } else {
+          // (3) yalnız davranış: adı hiçbir şey söylemeyen, videonun alt/üst bandında ortalı duran ve
+          // metni oynarken cümle cümle değişen öğe. Çok daha sıkı koşullarla (aşağıda 2 değişim).
+          if (text.length < 6 || text.length > 300 || !Pure.hasLetters(text) || HEUR_NOT.test(name)) continue;
+          if (measured++ > 40) continue;
+          const r = e.getBoundingClientRect();
+          if (!r.width || !r.height || r.height > vr.height * 0.4) continue;
+          const cx = (r.left + r.width / 2 - vr.left) / (vr.width || 1);
+          const cy = (r.top + r.height / 2 - vr.top) / (vr.height || 1);
+          if (Math.abs(cx - 0.5) > 0.22 || cy < 0.02 || cy > 0.98 || (cy > 0.32 && cy < 0.55)) continue;
+          byBehavior = true;
+        }
+      }
+      if (containsDeep(e, v)) continue; // videoyu saran kutu altyazı katmanı olamaz
+      if (e.closest(HEUR_INSIDE) || e.querySelector("button,input,select,video,iframe,img,canvas")) continue;
+      if (text === null) {
+        const raw = e.textContent || "";
+        text = raw.length > 600 ? "?".repeat(301) : Pure.cleanText(extractText(e));
+        if (text && expect.length && matchesExpected(text, expect)) byText = true;
+      }
+      const target = text ? liftContainer(e, v) : e;
+      lastCand = target;
+      cands++;
+      if (h.confirmed.includes(target)) continue;
+      if (text && !inVideoBox(e, vr)) continue;
+
+      const par = target.parentElement;
+      const sig = heurName(target) + "<" + (par ? heurName(par).slice(0, 60) + "#" + Array.prototype.indexOf.call(par.children, target) : "");
+      if (seenSigs.has(sig)) continue; // aynı imzalı kardeşler birbirinin durumunu bozmasın
+      seenSigs.add(sig);
+      let st = h.sigs.get(sig);
+      if (!st) {
+        st = { text, letters: "", t, changes: 0, good: false, ok: false };
+        h.sigs.set(sig, st);
+        if (h.sigs.size > 40) h.sigs.delete(h.sigs.keys().next().value);
+      }
+      if (plausibleCaption(text)) st.good = true;
+      if (text !== st.text) {
+        // Metin, video ilerlerken değişti (başlık/etiket gibi sabit yazılar asla değişmez). Yalnızca
+        // rakamı değişen yazılar (geri sayım, süre) değişim sayılmaz.
+        const letters = text.replace(/[\d\s\p{P}\p{S}]+/gu, "");
+        if ((playing || Math.abs(t - st.t) > 0.25) && (!text || letters !== st.letters)) st.changes++;
+        st.text = text;
+        if (text) st.letters = letters;
+        st.t = t;
+      }
+      if (byText || (st.good && st.changes >= (byBehavior ? 2 : 1))) st.ok = true;
+      if (st.ok && h.confirmed.length < 6) h.confirmed.push(target);
+    }
+    h.misses = cands ? 0 : (h.misses || 0) + 1;
+  }
+
   /* ── 7b. Bridge track'leri ── */
 
   function postToBridge(msg) {
     try {
-      const origin = location.origin;
-      window.postMessage(msg, origin && origin !== "null" ? origin : "*");
+      // window.origin: sandbox'lı iframe'de "null" (opak) döner; location.origin orada yanlış hedef olur.
+      const origin = window.origin;
+      window.postMessage(msg, typeof origin === "string" && origin && origin !== "null" && !origin.startsWith("file:") ? origin : "*");
     } catch { /* yoksay */ }
   }
 
@@ -1269,6 +1657,22 @@
     }
   }
 
+  function pickHidden(tracks) {
+    if (tracks.length <= 1) return tracks[0] || null;
+    const live = tracks.filter((tr) => {
+      try {
+        return tr.activeCues && tr.activeCues.length > 0;
+      } catch {
+        return false;
+      }
+    });
+    if (live.length === 1) return live[0];
+    if (tracks.includes(S.tt.choice)) return S.tt.choice;
+    const want = String(S.settings.learnLang || "").toLowerCase().split("-")[0];
+    const pool = live.length ? live : tracks;
+    return pool.find((tr) => want && String(tr.language || "").toLowerCase().split("-")[0] === want) || pool[0];
+  }
+
   function pickTextTrack(v, hasContainers) {
     const list = v.textTracks;
     if (!list || !list.length) return null;
@@ -1276,29 +1680,48 @@
     const hidden = [];
     for (let i = 0; i < list.length; i++) {
       const tr = list[i];
-      if (!isSubtitleKind(tr) || tr.mode === "disabled" || !cueCount(tr)) continue;
+      if (tr.mode === "disabled" || !cueCount(tr)) continue;
+      if (!isSubtitleKind(tr)) {
+        // DPlayer gibi oynatıcılar altyazıyı "metadata" track'inde tutar (küçük resim track'leri de öyle):
+        // yalnızca oynatıcının DOM'undaki metinle birebir eşleştiği görüldüyse altyazı sayılır.
+        if (tr.kind !== "metadata") continue;
+        if (!S.tt.meta.has(tr)) {
+          if (!activeCueMatches(tr, S.dom.text)) continue;
+          S.tt.meta.add(tr);
+        }
+        hidden.push(tr);
+        continue;
+      }
       if (tr.mode === "showing") showing = showing || tr;
       else hidden.push(tr);
     }
     let chosen = showing;
-    let isHidden = false;
-    // "hidden" track: oynatıcı cue'ları kendi DOM'unda çiziyor (Plyr, ArtPlayer, DPlayer…).
-    // Yalnızca bilinen bir kapsayıcı varsa güvenilir; kapalı mı diye DOM'dan anlaşılır.
-    if (!chosen && hasContainers && hidden.length) {
-      isHidden = true;
-      if (hidden.length === 1) chosen = hidden[0];
-      else chosen = hidden.find((tr) => activeCueMatches(tr, S.dom.text)) || (hidden.includes(S.tt.choice) ? S.tt.choice : null);
+    let needsDom = false;
+    if (!chosen && hidden.length) {
+      // "hidden" track: oynatıcı cue'ları kendi çiziyor (Plyr, Vimeo, ArtPlayer, DPlayer…).
+      if (hasContainers) {
+        // Kapsayıcı varsa altyazının açık/kapalı olduğu DOM'dan anlaşılır. Sezgisel kapsayıcıda
+        // (bilinmeyen oynatıcı) metin hiç görülmediyse track tek başına yeterlidir.
+        needsDom = S.dom.known > 0 || S.dom.seen;
+        if (hidden.length === 1) chosen = hidden[0];
+        else chosen = hidden.find((tr) => activeCueMatches(tr, S.dom.text)) || (hidden.includes(S.tt.choice) ? S.tt.choice : null);
+        if (!chosen && !needsDom) chosen = pickHidden(hidden.filter(isSubtitleKind));
+      } else {
+        // Kapsayıcı bulunamadı (canvas, kapalı shadow DOM, tanınmayan oynatıcı): track'in kendisi kaynaktır.
+        chosen = pickHidden(hidden.filter(isSubtitleKind));
+      }
     }
     if (!chosen) return null;
     S.tt.choice = chosen;
     loadTrackCues(chosen);
     if (!S.tt.cues.length) return null;
+    if (chosen !== showing && !needsDom && !Pure.looksLikeSubtitles(S.tt.cues)) return null;
     let id = S.tt.ids.get(chosen);
     if (!id) {
       id = S.tt.nextId++;
       S.tt.ids.set(chosen, id);
     }
-    return { track: chosen, hidden: isHidden, id };
+    return { track: chosen, needsDom, native: chosen === showing, id };
   }
 
   function loadTrackCues(tr) {
@@ -1339,7 +1762,7 @@
 
       if (!isNetflix) {
         const tt = pickTextTrack(v, hasContainers);
-        if (tt) next = { kind: "cue", origin: "tt", key: "tt:" + tt.id, cues: S.tt.cues, needsDom: tt.hidden, lang: trackLang(tt.track) };
+        if (tt) next = { kind: "cue", origin: "tt", key: "tt:" + tt.id, cues: S.tt.cues, needsDom: tt.needsDom, native: tt.native, lang: trackLang(tt.track) };
       }
       if (next === NO_SOURCE && verified && hasContainers) {
         next = { kind: "cue", origin: "bridge", key: "bridge:" + verified.id, cues: verified.cues, needsDom: true, lang: verified.lang };
@@ -1359,7 +1782,11 @@
     if (prev.key === next.key) {
       if (prev !== NO_SOURCE) {
         prev.cues = next.cues; // liste büyümüş olabilir (hls.js); durum cue anahtarlarıyla tutulduğu için güvenli
-        prev.needsDom = next.needsDom;
+        if (prev.needsDom !== next.needsDom) {
+          prev.needsDom = next.needsDom;
+          if (next.needsDom && !S.dom.text && !S.dom.seen) S.domAbsent = true;
+        }
+        prev.native = next.native;
         prev.lang = next.lang;
       }
       return;
@@ -1371,6 +1798,7 @@
     // DOM'a bağlı kaynakta, oynatıcıda metin görülene kadar overlay'i açma
     S.domAbsent = next.needsDom && !S.dom.text;
     updateBadge();
+    scheduleDiag();
   }
 
   function trackAbsence(dt) {
@@ -1864,16 +2292,28 @@
     sub.hidden = true;
     const orig = el("div", "ak-line ak-orig");
     const trans = el("div", "ak-line ak-trans");
+    const transRun = el("span", "ak-run");
+    trans.append(transRun);
     const hint = el("div", "ak-hint", "Sol tık: ekle · Sağ tık: yalnızca bak");
     hint.lang = "tr";
     hint.hidden = true;
-    sub.append(orig, trans, hint);
+    // tutamaç: altyazıyı videonun içinde taşımak için (çift tık: sıfırla)
+    const grip = el("div", "ak-grip");
+    grip.title = "Sürükle: altyazıyı taşı · Çift tık: konumu sıfırla";
+    grip.setAttribute("aria-label", "Altyazıyı taşı");
+    for (let i = 0; i < 6; i++) grip.append(el("i"));
+    sub.append(orig, trans, hint, grip);
     trans.addEventListener("mouseenter", guard(revealTranslation));
 
-    layer.append(badge, toastEl, sub);
+    const guideV = el("div", "ak-guide ak-guide--v");
+    const guideH = el("div", "ak-guide ak-guide--h");
+    guideV.hidden = true;
+    guideH.hidden = true;
+
+    layer.append(guideV, guideH, badge, toastEl, sub);
     root.append(layer);
 
-    Object.assign(UI, { host, root, layer, sub, orig, trans, hint, badge, toast: toastEl });
+    Object.assign(UI, { host, root, layer, sub, orig, trans, transRun, hint, grip, guideV, guideH, badge, toast: toastEl });
     updateHint();
     loadCss(root);
   }
@@ -1889,6 +2329,7 @@
       UI.ready = true;
       UI.layer.style.removeProperty("display");
       refreshNativeHiding();
+      placeSub();
       if (UI.card) positionCard(UI.card);
     });
     fetch(url)
@@ -1934,9 +2375,172 @@
       "--ak-weight": String(st.fontWeight),
       "--ak-font": FONT_STACKS[st.fontFamily] || FONT_STACKS.sans
     };
+    vars["--ak-radius"] = st.boxRadius + "px";
+    vars["--ak-max-width"] = st.maxWidth + "%";
+    vars["--ak-line-gap"] = st.lineGap + "em";
     for (const [k, v] of Object.entries(vars)) host.style.setProperty(k, v);
     host.setAttribute("data-ak-position", st.position);
     host.setAttribute("data-ak-shadow", st.textShadow ? "on" : "off");
+    host.setAttribute("data-ak-bg", st.bgStyle);
+    if (!(S.drag && S.drag.moved)) setSubPos(st.subPos);
+    placeSub();
+  }
+
+  /* ── altyazı kutusunun yeri: varsayılan (position/offsetY) ya da elle taşınmış (subPos) ── */
+
+  function setSubPos(pos) {
+    const host = UI.host;
+    if (!host) return;
+    if (pos) {
+      host.style.setProperty("--ak-x", (pos.x * 100).toFixed(2) + "%");
+      host.style.setProperty("--ak-y", (pos.y * 100).toFixed(2) + "%");
+      host.setAttribute("data-ak-free", "1");
+    } else {
+      host.style.removeProperty("--ak-x");
+      host.style.removeProperty("--ak-y");
+      host.removeAttribute("data-ak-free");
+    }
+  }
+
+  // Taşınmış kutu video sınırları içinde tutulur (cümle uzunluğu ve video boyutu değiştikçe) ve
+  // kutunun hangi yanının boş olduğu (ipucu, bildirim, kart) işaretlenir.
+  function placeSub() {
+    const host = UI.host;
+    const sub = UI.sub;
+    if (!host || !sub) return;
+    const free = host.hasAttribute("data-ak-free");
+    let side = S.settings.position === "top" ? "below" : "above";
+    if (free && UI.ready && !sub.hidden) {
+      sub.style.setProperty("--ak-dx", "0px");
+      sub.style.setProperty("--ak-dy", "0px");
+      const hr = host.getBoundingClientRect();
+      const r = sub.getBoundingClientRect();
+      if (r.width && hr.width) {
+        const m = 4;
+        let dx = 0;
+        let dy = 0;
+        if (r.width <= hr.width - 2 * m) {
+          if (r.left < hr.left + m) dx = hr.left + m - r.left;
+          else if (r.right > hr.right - m) dx = hr.right - m - r.right;
+        }
+        if (r.height <= hr.height - 2 * m) {
+          if (r.top < hr.top + m) dy = hr.top + m - r.top;
+          else if (r.bottom > hr.bottom - m) dy = hr.bottom - m - r.bottom;
+        }
+        if (dx) sub.style.setProperty("--ak-dx", Math.round(dx) + "px");
+        if (dy) sub.style.setProperty("--ak-dy", Math.round(dy) + "px");
+        side = r.top + dy - hr.top < hr.bottom - (r.bottom + dy) ? "below" : "above";
+      }
+    } else if (free) {
+      const pos = (S.drag && S.drag.pos) || S.settings.subPos;
+      if (pos) side = pos.y < 0.5 ? "below" : "above";
+    } else if (sub.style.getPropertyValue("--ak-dx")) {
+      sub.style.removeProperty("--ak-dx");
+      sub.style.removeProperty("--ak-dy");
+    }
+    if (host.getAttribute("data-ak-side") !== side) host.setAttribute("data-ak-side", side);
+  }
+
+  function startDrag(e, viaGrip) {
+    const host = UI.host;
+    const sub = UI.sub;
+    if (!host || !sub || S.drag) return;
+    const d = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, viaGrip, pos: null, snapV: false, snapH: "", rect: sub.getBoundingClientRect(), off: [] };
+    S.drag = d;
+    const move = guard(onDragMove);
+    const end = guard(onDragEnd);
+    // pointerup, onPointerEvent içinden de yakalanır (o dinleyici olayı durdurduğu için asıl yol odur)
+    for (const [type, fn] of [["pointermove", move], ["pointerup", end], ["pointercancel", end], ["blur", end]]) {
+      window.addEventListener(type, fn, true);
+      d.off.push(() => window.removeEventListener(type, fn, true));
+    }
+  }
+
+  function onDragMove(e) {
+    const d = S.drag;
+    const host = UI.host;
+    if (!d || !host || e.pointerId !== d.id) return;
+    e.stopImmediatePropagation();
+    const mx = e.clientX - d.sx;
+    const my = e.clientY - d.sy;
+    if (!d.moved) {
+      if (Math.hypot(mx, my) < 4) return; // eşik: tıklama sürükleme sayılmaz
+      d.moved = true;
+      closeCard();
+      UI.layer.classList.add("ak-dragging");
+      // yakalama eşik aşılınca: daha önce yapılırsa tutamaca çift tık kutuya gider
+      try {
+        UI.sub.setPointerCapture(d.id);
+      } catch { /* yoksay */ }
+    }
+    e.preventDefault();
+    const hr = host.getBoundingClientRect();
+    const W = hr.width;
+    const H = hr.height;
+    if (!W || !H) return;
+    const w = d.rect.width;
+    const h = d.rect.height;
+    const m = 4;
+    let cx = d.rect.left + w / 2 + mx - hr.left;
+    let cy = d.rect.top + h / 2 + my - hr.top;
+    cx = w > W - 2 * m ? W / 2 : Math.min(W - w / 2 - m, Math.max(w / 2 + m, cx));
+    cy = h > H - 2 * m ? H / 2 : Math.min(H - h / 2 - m, Math.max(h / 2 + m, cy));
+    // mıknatıs: yatay orta ve varsayılan alt/üst çizgi
+    d.snapV = Math.abs(cx - W / 2) < Math.max(7, W * 0.012);
+    if (d.snapV) cx = W / 2;
+    const off = S.settings.offsetY / 100;
+    const tol = Math.max(7, H * 0.016);
+    const yBottom = H * (1 - off) - h / 2;
+    const yTop = H * off + h / 2;
+    d.snapH = Math.abs(cy - yBottom) < tol ? "bottom" : Math.abs(cy - yTop) < tol ? "top" : "";
+    if (d.snapH) cy = d.snapH === "bottom" ? yBottom : yTop;
+    d.pos = { x: cx / W, y: cy / H };
+    setSubPos(d.pos);
+    UI.sub.style.setProperty("--ak-dx", "0px");
+    UI.sub.style.setProperty("--ak-dy", "0px");
+    UI.guideV.hidden = !d.snapV;
+    UI.guideH.hidden = !d.snapH;
+    if (d.snapH) UI.guideH.style.top = (d.snapH === "bottom" ? H * (1 - off) : H * off) + "px";
+  }
+
+  function onDragEnd(e) {
+    const d = S.drag;
+    if (!d) return;
+    if (e && e.type !== "blur") {
+      if (e.pointerId !== d.id) return;
+      e.stopImmediatePropagation();
+    }
+    endDrag(!e || e.type === "pointerup");
+  }
+
+  function endDrag(commit) {
+    const d = S.drag;
+    if (!d) return;
+    S.drag = null;
+    for (const off of d.off) off();
+    try {
+      UI.sub.releasePointerCapture(d.id);
+    } catch { /* yoksay */ }
+    if (UI.layer) UI.layer.classList.remove("ak-dragging");
+    if (UI.guideV) UI.guideV.hidden = true;
+    if (UI.guideH) UI.guideH.hidden = true;
+    if (!d.moved) return;
+    S.dragEndAt = performance.now();
+    if (commit && d.pos) {
+      // orta + varsayılan çizgi: elle konum yerine doğrudan varsayılana dön
+      const back = d.snapV && d.snapH;
+      const patch = back ? { subPos: null, position: d.snapH } : { subPos: { x: +d.pos.x.toFixed(4), y: +d.pos.y.toFixed(4) } };
+      updateSetting(patch); // depoya tek yazım
+      if (back) toast("Varsayılan konum");
+    } else {
+      applyAppearance();
+    }
+  }
+
+  function resetSubPos() {
+    if (!S.settings.subPos) return;
+    updateSetting({ subPos: null });
+    toast("Konum sıfırlandı");
   }
 
   function containsDeep(ancestor, node) {
@@ -2011,25 +2615,44 @@
       UI.offY += dy;
       place();
     }
+    placeSub();
     if (UI.card) positionCard(UI.card);
   }
 
   /* ── sayfa tarafı: yerel altyazıyı gizleme ── */
 
+  const CUE_HIDE_CSS =
+    "video.ak-hide-cue::cue { color: transparent !important; background: transparent !important; text-shadow: none !important; }\n" +
+    "video.ak-hide-cue::-webkit-media-text-track-container { opacity: 0 !important; }\n";
+
   function ensurePageStyle() {
+    // video shadow root içindeyse ::cue kuralı o köke de eklenmeli
+    const v = S.video;
+    const vroot = v && typeof v.getRootNode === "function" ? v.getRootNode() : null;
+    if (vroot && vroot.nodeType === 11 && !vroot.querySelector("style[data-ak-page-style]")) {
+      const st = document.createElement("style");
+      st.setAttribute("data-ak-page-style", "");
+      st.textContent = CUE_HIDE_CSS;
+      vroot.appendChild(st);
+      UI.shadowStyles.push(st);
+    }
     if (document.getElementById("ak-page-style")) return;
     const style = document.createElement("style");
     style.id = "ak-page-style";
-    style.textContent =
-      "html.ak-hide-native :is(" + CAPTION_SELECTOR + ") { opacity: 0 !important; }\n" +
-      "video.ak-hide-cue::cue { color: transparent !important; background: transparent !important; text-shadow: none !important; }\n" +
-      "video.ak-hide-cue::-webkit-media-text-track-container { opacity: 0 !important; }\n";
+    style.textContent = "html.ak-hide-native :is(" + CAPTION_SELECTOR + ") { opacity: 0 !important; }\n" + CUE_HIDE_CSS;
     (document.head || document.documentElement).appendChild(style);
   }
 
   function removePageStyle() {
     const style = document.getElementById("ak-page-style");
     if (style) style.remove();
+    for (const st of UI.shadowStyles.splice(0)) st.remove();
+    for (const node of S.heur.hidden) {
+      try {
+        node.style.removeProperty("opacity");
+      } catch { /* yoksay */ }
+    }
+    S.heur.hidden.clear();
     if (document.documentElement) document.documentElement.classList.remove("ak-hide-native");
     if (S.video) S.video.classList.remove("ak-hide-cue");
   }
@@ -2045,6 +2668,32 @@
     if (rootEl && rootEl.classList.contains("ak-hide-native") !== hide) rootEl.classList.toggle("ak-hide-native", hide);
     const v = S.video;
     if (v && v.classList.contains("ak-hide-cue") !== hide) v.classList.toggle("ak-hide-cue", hide);
+    // Sayfa stilinin ulaşamadığı kapsayıcılar (shadow DOM içi ya da sezgiyle bulunan): satır içi gizle.
+    const hidden = S.heur.hidden;
+    const want = new Set();
+    if (hide) {
+      for (const node of S.dom.containers) {
+        let page = false;
+        try {
+          page = node.getRootNode() === document && node.matches(CAPTION_SELECTOR);
+        } catch { /* yoksay */ }
+        if (!page) want.add(node);
+      }
+    }
+    for (const node of hidden) {
+      if (want.has(node)) continue;
+      hidden.delete(node);
+      try {
+        node.style.removeProperty("opacity");
+      } catch { /* yoksay */ }
+    }
+    for (const node of want) {
+      if (hidden.has(node)) continue;
+      hidden.add(node);
+      try {
+        node.style.setProperty("opacity", "0", "important");
+      } catch { /* yoksay */ }
+    }
   }
 
   /* ── altyazı çizimi ── */
@@ -2101,10 +2750,13 @@
           frag.append(document.createTextNode(tok.text));
         }
       }
-      UI.orig.replaceChildren(frag);
+      const run = el("span", "ak-run");
+      run.append(frag);
+      UI.orig.replaceChildren(run);
     }
     UI.orig.hidden = !st.showOriginal;
     renderTranslation();
+    placeSub();
   }
 
   function renderTranslation() {
@@ -2128,13 +2780,15 @@
         Pure.normalizeForMatch(entry.translation) === Pure.normalizeForMatch(entry.sentence);
       row.hidden = same || !entry.translation;
       row.classList.remove("ak-trans--pending");
-      row.textContent = entry.translation;
+      UI.transRun.textContent = entry.translation;
       row.lang = st.targetLang;
+      placeSub(); // çeviri sonradan gelip kutuyu büyütür: taşınmış kutu yeniden sınırlanır
       return;
     }
     row.hidden = false;
-    row.textContent = "";
+    UI.transRun.textContent = "";
     row.classList.add("ak-trans--pending");
+    placeSub();
   }
 
   function markWord(span, id) {
@@ -2205,6 +2859,10 @@
   function onPointerEvent(e) {
     const host = UI.host;
     if (!host || !host.isConnected) return;
+    if (S.drag && e.type === "pointerup") {
+      onDragEnd(e);
+      return;
+    }
     if (e.target !== host) {
       if (UI.card && (e.type === "pointerdown" || e.type === "mousedown")) closeCard();
       return;
@@ -2212,11 +2870,25 @@
     // host pointer-events:none olduğundan buraya gelen her olay etkileşimli bir çocuktan gelir
     e.stopImmediatePropagation();
     if (e.type === "mousedown") e.preventDefault(); // odak oynatıcıda kalsın (Space kartı değil videoyu yönetsin)
-    if (e.type !== "click") return;
     let path = [];
     try {
       path = e.composedPath();
     } catch { /* yoksay */ }
+    const onGrip = path.includes(UI.grip);
+    if (e.type === "pointerdown") {
+      // taşıma yalnızca tutamaçtan ya da Alt ile başlar: kelime tıklaması bozulmaz
+      if (e.button === 0 && (onGrip || (e.altKey && path.includes(UI.sub)))) {
+        e.preventDefault();
+        startDrag(e, onGrip);
+      }
+      return;
+    }
+    if (e.type === "dblclick") {
+      if (onGrip) resetSubPos();
+      return;
+    }
+    if (e.type !== "click") return;
+    if (onGrip || performance.now() - S.dragEndAt < 350) return; // sürüklemenin bıraktığı tıklama
     handleOverlayClick(path);
   }
 
@@ -2453,12 +3125,14 @@
     ).then(
       guard((res) => {
         if (res && res.ok) return;
+        const auth = !!res && res.code === "auth-required";
         if (UI.card === card) {
           card.auto = null;
+          card.needAuth = auth;
+          if (auth && card.anchor) card.anchor.classList.remove("ak-word--added"); // "+ eklendi" yanıltmasın
           fillCard(card);
         }
-        toast("Kaydedilemedi");
-        reloadWords();
+        writeFailed(res, "Kaydedilemedi");
       })
     );
   }
@@ -2476,10 +3150,19 @@
     chainWrite(id, () => send(prev === "new" ? { type: "removeWord", id } : { type: "updateWord", id, patch: { learned: true } })).then(
       guard((res) => {
         if (res && res.ok) return;
-        toast("Geri alınamadı");
-        reloadWords();
+        writeFailed(res, "Geri alınamadı");
       })
     );
+  }
+
+  // 0.22: hesap zorunluyken giriş yoksa worker yazımı {ok:false, code:"auth-required"} ile reddeder.
+  // Bu bir hata değildir: iyimser renk geri alınır ve kullanıcıya ne yapacağı söylenir.
+  const AUTH_TEXT = "Kaydetmek için giriş yap";
+  function writeFailed(res, fallback) {
+    const auth = !!res && res.code === "auth-required";
+    toast(auth ? AUTH_TEXT : fallback);
+    reloadWords();
+    return auth;
   }
 
   function flashAdded(wordEl) {
@@ -2531,12 +3214,26 @@
     }
     ctx.append(ctxText, spkCtx);
 
+    // öğrenme puanı ("bilmiyorum" kelimelerde): oyunlarla ilerler, elle "biliyorum" yapılamaz
+    const score = el("div", "ak-card-score");
+    score.hidden = true;
+    const scoreTop = el("div", "ak-score-top");
+    const scoreNum = el("span", "ak-score-num");
+    scoreTop.append(scoreNum, el("span", "ak-score-note", "oyunlarla ilerler"));
+    const scoreBar = el("div", "ak-score-bar");
+    const scoreFill = el("i");
+    scoreBar.append(scoreFill);
+    score.append(scoreTop, scoreBar);
+
     const actions = el("div", "ak-card-actions");
     const extra = el("div", "ak-card-extra");
-    const hint = el("div", "ak-card-hint", "1 / Enter: bilmiyorum · 2: biliyorum · S: dinle · Esc: kapat");
-    root.append(auto, head, voiceNote, tr, alt, dict, ai, ctx, actions, extra, hint);
+    const hint = el("div", "ak-card-hint");
+    // orta bölüm kayar; puan ve düğmeler kart kısalsa da görünür kalır
+    const body = el("div", "ak-card-body");
+    body.append(tr, alt, dict, ai, ctx);
+    root.append(auto, head, voiceNote, body, score, actions, extra, hint);
     card.el = root;
-    card.parts = { state, auto, tr, alt, dict, ai, actions, extra, spkWord, spkCtx, voiceNote };
+    card.parts = { state, auto, tr, alt, dict, ai, actions, extra, spkWord, spkCtx, voiceNote, score, scoreNum, scoreFill, hint };
   }
 
   function strList(value, max) {
@@ -2608,15 +3305,32 @@
     state.textContent = ws === "known" ? "biliyorum" : ws === "unknown" ? "bilmiyorum" : "yeni";
     state.dataset.state = ws;
 
-    const unknownBtn = cardButton("ak-btn" + (ws === "unknown" ? " ak-btn--on" : ""), "Bilmiyorum", "unknown");
-    const knownBtn = cardButton("ak-btn" + (ws === "known" ? " ak-btn--on" : ""), "Biliyorum", "known");
-    unknownBtn.classList.add("ak-btn--unknown");
-    knownBtn.classList.add("ak-btn--known");
-    unknownBtn.setAttribute("aria-pressed", String(ws === "unknown"));
-    knownBtn.setAttribute("aria-pressed", String(ws === "known"));
-    actions.replaceChildren(unknownBtn, knownBtn);
-    if (ws !== "new") actions.append(cardButton("ak-btn ak-btn--ghost", "Kaldır", "remove"));
+    // Yeni: "Bilmiyorum" + "Zaten biliyorum". Bilmiyorum: puan çubuğu + Kaldır ("biliyorum" elle
+    // yapılamaz; puan oyunlarla kazanılır). Biliyorum: "Bilmiyorum" (geri alır) + Kaldır.
+    // Sol tıkla az önce eklenen yeni kelimede "Zaten biliyorum" hâlâ sunulur (yanlışlıkla ekleme).
+    const { score, scoreNum, scoreFill, hint } = card.parts;
+    const canKnow = ws === "new" || (ws === "unknown" && !!card.auto && card.auto.prev === "new");
+    const btns = [];
+    if (ws !== "unknown") {
+      const b = cardButton("ak-btn ak-btn--unknown", "Bilmiyorum", "unknown");
+      btns.push(b);
+    }
+    if (canKnow) btns.push(cardButton("ak-btn ak-btn--known", "Zaten biliyorum", "known"));
+    if (ws !== "new") btns.push(cardButton("ak-btn ak-btn--ghost", "Kaldır", "remove"));
+    actions.replaceChildren(...btns);
     for (const b of actions.children) b.disabled = card.busy;
+
+    score.hidden = ws !== "unknown";
+    if (ws === "unknown") {
+      const pts = S.wordScore.get(card.id) || 0;
+      scoreNum.textContent = "Öğrenme " + pts + " / 100";
+      scoreFill.style.width = pts + "%";
+      score.setAttribute("role", "img");
+      score.setAttribute("aria-label", "Öğrenme puanı " + pts + " / 100, oyunlarla ilerler");
+    }
+    hint.textContent =
+      (card.needAuth ? AUTH_TEXT + " (eklenti simgesinden) · " : "") +
+      (ws !== "unknown" ? "1 / Enter: bilmiyorum · " : "") + (canKnow ? "2: zaten biliyorum · " : "") + "S: dinle · Esc: kapat";
 
     const others = Pure.newWordsIn(card.cue.text, S.words, card.id, getSegmenter());
     extra.replaceChildren();
@@ -2649,7 +3363,8 @@
     // dikeyde altyazı kutusuna göre: kart cümlenin öbür satırlarını ve çeviriyi örtmesin
     const sr = UI.sub && !UI.sub.hidden ? UI.sub.getBoundingClientRect() : ar;
     const m = 8;
-    const onTop = S.settings.position === "top";
+    // kart, altyazı kutusunun boş kalan yanına açılır (kutu taşınmış olabilir)
+    const onTop = sr.top - hr.top < Math.min(hr.height, window.innerHeight - hr.top) - (sr.bottom - hr.top);
     card.el.style.maxHeight = "";
     const cw = card.el.offsetWidth;
     let ch = card.el.offsetHeight;
@@ -2761,6 +3476,8 @@
     if (!card || card.busy) return;
     const ws = Pure.wordState(S.words, card.id);
     const label = (learned ? "Biliyorum: " : "Bilmiyorum: ") + card.word;
+    const justAdded = ws === "unknown" && !!card.auto && card.auto.prev === "new";
+    if (learned && ws === "unknown" && !justAdded) return; // bilmiyorum → biliyorum elle yapılamaz (puanla kazanılır)
     if (ws === (learned ? "known" : "unknown")) {
       closeCard();
       return;
@@ -2771,12 +3488,18 @@
     toast(label);
 
     const id = card.id;
-    const work = chainWrite(id, () => (ws === "new" ? saveNewFromCard(card, ctx, learned) : send({ type: "updateWord", id, patch: { learned } })));
+    const work = chainWrite(id, async () => {
+      if (justAdded) {
+        // az önce sol tıkla eklenen kayıt silinir, kelime "zaten biliyorum" olarak yeniden kaydedilir
+        await send({ type: "removeWord", id });
+        return saveNewFromCard(card, ctx, true);
+      }
+      return ws === "new" ? saveNewFromCard(card, ctx, learned) : send({ type: "updateWord", id, patch: { learned } });
+    });
     work.then(
       guard((res) => {
         if (res && res.ok) return;
-        toast("Kaydedilemedi");
-        reloadWords();
+        writeFailed(res, "Kaydedilemedi");
       })
     );
   }
@@ -2829,10 +3552,12 @@
     fillCard(card);
     const ctx = contextFor(card.cue);
     let done = 0;
+    let auth = false;
     try {
       const tr = await sentenceTranslation(ctx);
       for (const w of others) {
         if (S.dead) return;
+        if (auth) break;
         const res = await send({
           type: "saveWord",
           entry: makeEntry(ctx, w.id, w.word, true, { sentenceTranslation: tr ? tr.translation : "", sourceLang: tr ? tr.detected : "" })
@@ -2840,11 +3565,13 @@
         if (res && res.ok) {
           done++;
           S.words.set(w.id, true);
+        } else if (res && res.code === "auth-required") {
+          auth = true;
         }
       }
       if (S.dead) return;
       refreshWordMarks();
-      toast(done ? done + " kelime biliyorum olarak işaretlendi" : "Kaydedilemedi");
+      toast(done ? done + " kelime biliyorum olarak işaretlendi" : auth ? AUTH_TEXT : "Kaydedilemedi");
     } catch (err) {
       report(err);
     } finally {
@@ -2870,7 +3597,7 @@
         refreshWordMarks();
         toast("Kaldırıldı: " + card.word);
       } else {
-        toast("Kaldırılamadı");
+        toast(res && res.code === "auth-required" ? AUTH_TEXT : "Kaldırılamadı");
       }
     } catch (err) {
       report(err);
@@ -2884,7 +3611,122 @@
   }
 
   /* ════════════════════════════════════════════════════════════════════
-   * 13. Başlangıç
+   * 13. Tanılama: "neden algılanmadı?" sorusunun cevabı
+   *     Yalnızca sayılar, modlar ve seçiciler; altyazı metni ya da adres taşınmaz.
+   * ════════════════════════════════════════════════════════════════════ */
+
+  const BORN = Date.now();
+
+  function shortSelector(e) {
+    let out = e.localName || "?";
+    if (e.id && e.id.length < 40) out += "#" + e.id;
+    const c = typeof e.className === "string" ? e.className.trim() : "";
+    if (c) out += "." + c.split(/\s+/).slice(0, 3).join(".");
+    return out.slice(0, 90);
+  }
+
+  function diagSnapshot() {
+    const st = S.settings;
+    const v = S.video;
+    let videos = videoList.length;
+    let shadowVideos = 0;
+    for (const dv of S.deep.videos) if (dv.isConnected) shadowVideos++;
+    videos += shadowVideos;
+    const snap = {
+      v: 1,
+      host: location.hostname || location.protocol,
+      top: window.top === window,
+      born: BORN,
+      enabled: !!st.enabled,
+      siteOff: st.disabledSites.includes(siteHost),
+      netflix: isNetflix,
+      watch: isNetflix ? location.pathname.startsWith("/watch/") : null,
+      videos,
+      shadowVideos,
+      video: null,
+      tracks: [],
+      containers: [],
+      candidates: S.heur.sigs.size,
+      bridge: S.bridge.tracks.length,
+      bridgeVerified: !!S.bridge.verifiedId,
+      source: S.src.kind,
+      origin: S.src.origin,
+      needsDom: !!S.src.needsDom,
+      cues: S.src.kind === "none" ? 0 : S.src.cues.length,
+      session: S.active,
+      domAbsent: S.domAbsent,
+      nativeFallback: S.nativeFallback,
+      cssReady: UI.ready,
+      childSessions: S.frames.children.size,
+      error: S.diag.error
+    };
+    if (v) {
+      const r = v.getBoundingClientRect();
+      let shadow = false;
+      try {
+        shadow = v.getRootNode() !== document;
+      } catch { /* yoksay */ }
+      snap.video = {
+        w: Math.round(r.width), h: Math.round(r.height), playing: !v.paused && !v.ended, ready: v.readyState,
+        shadow, blob: /^blob:/.test(v.currentSrc || "")
+      };
+      try {
+        const list = v.textTracks;
+        for (let i = 0; list && i < list.length && i < 12; i++) {
+          const tr = list[i];
+          let active = 0;
+          try {
+            active = tr.activeCues ? tr.activeCues.length : 0;
+          } catch { /* yoksay */ }
+          snap.tracks.push({ kind: String(tr.kind), mode: String(tr.mode), lang: trackLang(tr), cues: cueCount(tr), active });
+        }
+      } catch { /* yoksay */ }
+    }
+    for (const node of S.dom.containers.slice(0, 8)) {
+      let known = false;
+      try {
+        known = node.matches(CAPTION_SELECTOR);
+      } catch { /* yoksay */ }
+      snap.containers.push({ sel: shortSelector(node), text: !!Pure.cleanText(extractText(node)), visible: isVisible(node), how: known ? "known" : "guess" });
+    }
+    return snap;
+  }
+
+  // Seyrek bildirim: yalnızca durum değiştiğinde ve en çok ~2,5 sn'de bir. Videosuz çerçeve hiç bildirmez
+  // (bir kez video görüp sonra kaybeden çerçeve son durumunu bildirir).
+  function scheduleDiag() {
+    if (S.dead || S.timers.diag) return;
+    const d = S.diag;
+    const wait = Math.max(600, 2500 - (performance.now() - d.lastAt));
+    S.timers.diag = setTimeout(
+      guard(() => {
+        S.timers.diag = 0;
+        if (!alive()) return;
+        const snap = diagSnapshot();
+        if (!snap.videos && !d.last) return;
+        // Cümle geldikçe değişen alanlar (etkin cue sayısı, kapsayıcıda metin, oynuyor mu) imzaya
+        // girmez: yoksa her cümlede worker uyandırılırdı. Popup canlı değerleri çerçeveye doğrudan sorar.
+        const sig = JSON.stringify(snap, (k, val) => (k === "active" || k === "text" || k === "playing" || k === "ready" || k === "domAbsent" ? undefined : val));
+        if (sig === d.last) return;
+        d.last = snap.videos ? sig : "";
+        d.lastAt = performance.now();
+        send({ type: "diagReport", report: snap });
+      }),
+      wait
+    );
+  }
+
+  // Popup, üst çerçeveye doğrudan sorar (yanıt yoksa: eklenti bu sekmeye henüz yüklenmemiş).
+  function onRuntimeMessage(msg, sender, sendResponse) {
+    if (S.dead || !msg || typeof msg !== "object" || msg.type !== "akDiag") return undefined;
+    try {
+      sendResponse({ ok: true, report: diagSnapshot() });
+    } catch { /* yoksay */ }
+    return undefined;
+  }
+
+  /* ════════════════════════════════════════════════════════════════════
+   * 14. Başlangıç
    * ════════════════════════════════════════════════════════════════════ */
 
   function init() {
@@ -2896,6 +3738,10 @@
     } catch {
       return;
     }
+    try {
+      chrome.runtime.onMessage.addListener(onRuntimeMessage);
+      disposers.base.push(() => chrome.runtime.onMessage.removeListener(onRuntimeMessage));
+    } catch { /* tanılama isteğe bağlıdır */ }
     storageGet(["settings", "words", "hintSeen"]).then(
       guard((data) => {
         S.hintSeen = data.hintSeen === true;

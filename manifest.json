@@ -2,12 +2,13 @@
   "manifest_version": 3,
   "name": "Altyazı Koçu",
   "version": "1.0.0",
-  "description": "Netflix ve altyazılı video oynatan diğer sitelerde çift altyazı, cümle cümle gezinme ve kelime defteri.",
+  "description": "Dizi ve film izlerken çift altyazı, cümle cümle gezinme ve tıkla-öğren kelime defteriyle dil öğrenmeni kolaylaştırır.",
   "minimum_chrome_version": "111",
-  "permissions": ["storage", "activeTab", "offscreen", "tts"],
+  "permissions": ["storage", "activeTab", "offscreen", "tts", "alarms"],
   "host_permissions": ["<all_urls>"],
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
@@ -15,10 +16,11 @@
     "service_worker": "src/background/service-worker.js"
   },
   "action": {
-    "default_title": "Altyazı Koçu",
+    "default_title": "Altyazı Koçu: altyazı ayarları ve kelime defteri",
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }

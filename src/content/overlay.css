@@ -2,7 +2,9 @@
  * Görünüm ayarları host üzerindeki değişkenlerden gelir (content.js applyAppearance):
  *   --ak-scale  --ak-tr-scale  --ak-bg-alpha  --ak-offset  --ak-weight  --ak-font
  *   --ak-color-original  --ak-color-translation  --ak-color-unknown  --ak-color-new
- *   [data-ak-position="top|bottom"]  [data-ak-shadow="on|off"]
+ *   --ak-radius  --ak-max-width  --ak-line-gap  --ak-x  --ak-y (elle taşınmış konum, %)
+ *   [data-ak-position="top|bottom"]  [data-ak-shadow="on|off"]  [data-ak-bg="box|line|none"]
+ *   [data-ak-free] (kutu elle taşınmış)  [data-ak-side="above|below"] (kutunun boş yanı)
  * Buradaki var() yedekleri yalnızca varsayılanlardır. */
 
 :host {
@@ -25,7 +27,10 @@
   --ak-c-translation: var(--ak-color-translation, #f2d9a0);
   --ak-c-unknown: var(--ak-color-unknown, #f2b84b);
   --ak-c-new: var(--ak-color-new, #8ecbff);
-  --ak-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 0.22em rgba(0, 0, 0, 0.75);
+  /* yumuşak, çok katmanlı gölge: ince bir kenar + yakın gölge + geniş hale (kaba kontur değil) */
+  --ak-shadow: 0 0 1px rgb(0 0 0 / 0.7), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 10px rgb(0 0 0 / 0.4);
+  --ak-shadow-bare: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8), 0 0 9px rgb(0 0 0 / 0.6), 0 2px 20px rgb(0 0 0 / 0.45);
+  --ak-sub-bg: rgb(10 10 12 / var(--ak-bg-alpha, 0.55));
   --ak-ink: #101012;
   --ak-panel: rgba(16, 16, 18, 0.97);
   --ak-line: rgba(255, 255, 255, 0.12);
@@ -36,7 +41,7 @@
   container-type: size;
   pointer-events: none;
   color: #fff;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
   font-size: 14px;
   line-height: 1.35;
   text-align: left;
@@ -53,14 +58,17 @@
   bottom: var(--ak-offset, 14%);
   transform: translateX(-50%);
   width: max-content;
-  max-width: 88%;
-  padding: 0.3em 0.72em 0.36em;
-  border-radius: 0.24em;
-  background: rgb(10 10 12 / var(--ak-bg-alpha, 0.55));
+  max-width: var(--ak-max-width, 80%);
+  padding: 0.32em 0.78em 0.4em;
+  border-radius: var(--ak-radius, 8px);
+  background: var(--ak-sub-bg);
   font-family: var(--ak-font, inherit);
-  font-size: calc(clamp(14px, 2.6cqw, 48px) * var(--ak-scale, 1));
-  line-height: 1.34;
+  font-size: calc(clamp(14px, 2.45cqw, 46px) * var(--ak-scale, 1));
+  line-height: 1.35;
   text-align: center;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
   pointer-events: auto;
   cursor: default;
 }
@@ -68,6 +76,14 @@
 :host([data-ak-position="top"]) .ak-sub {
   top: var(--ak-offset, 14%);
   bottom: auto;
+}
+
+/* elle taşınmış: kutunun merkezi videoya oranla (--ak-x, --ak-y); --ak-dx/dy sınır içinde tutar */
+:host([data-ak-free]) .ak-sub {
+  left: var(--ak-x, 50%);
+  top: var(--ak-y, 80%);
+  bottom: auto;
+  transform: translate(calc(-50% + var(--ak-dx, 0px)), calc(-50% + var(--ak-dy, 0px)));
 }
 
 .ak-line {
@@ -78,19 +94,53 @@
 
 .ak-orig {
   color: var(--ak-c-original);
-  font-weight: var(--ak-weight, 600);
-  letter-spacing: 0.005em;
+  font-weight: var(--ak-weight, 500);
+  letter-spacing: 0.012em;
   text-shadow: var(--ak-shadow);
 }
 
 .ak-trans {
-  margin-top: 0.14em;
-  min-height: 1.34em;
+  /* aralık orijinal satırın em'ine göre */
+  margin-top: calc(var(--ak-line-gap, 0.25em) / var(--ak-tr-scale, 0.8));
+  min-height: 1.35em;
   color: var(--ak-c-translation);
   font-size: calc(1em * var(--ak-tr-scale, 0.8));
-  font-weight: calc(var(--ak-weight, 600) - 100);
+  font-weight: min(400, var(--ak-weight, 500));
+  letter-spacing: 0.015em;
   text-shadow: var(--ak-shadow);
   transition: filter 0.22s ease, opacity 0.22s ease;
+}
+
+/* Zemin stilleri: "line" = her satırın arkasında metne oturan şerit; "none" = yalnız gölge */
+:host([data-ak-bg="line"]) .ak-sub,
+:host([data-ak-bg="none"]) .ak-sub {
+  padding: 0.1em 0.3em;
+  background: none;
+}
+
+:host([data-ak-bg="line"]) .ak-line {
+  line-height: 1.62;
+}
+
+:host([data-ak-bg="line"]) .ak-run {
+  padding: 0.14em 0.5em 0.2em;
+  border-radius: min(var(--ak-radius, 8px), 0.4em);
+  background: var(--ak-sub-bg);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+:host([data-ak-bg="none"]) .ak-orig,
+:host([data-ak-bg="none"]) .ak-trans {
+  /* zeminsiz: harfin arkasına boyanan ince kenar + geniş yumuşak gölge (açık sahnede de okunur) */
+  -webkit-text-stroke: 0.1em rgb(0 0 0 / 0.55);
+  paint-order: stroke fill;
+  text-shadow: var(--ak-shadow-bare);
+}
+
+:host([data-ak-bg="none"][data-ak-shadow="off"]) .ak-orig,
+:host([data-ak-bg="none"][data-ak-shadow="off"]) .ak-trans {
+  -webkit-text-stroke: 0;
 }
 
 :host([data-ak-shadow="off"]) .ak-orig,
@@ -110,32 +160,118 @@
   animation: ak-breathe 1.6s ease-in-out infinite;
 }
 
+.ak-trans--pending .ak-run {
+  display: none;
+}
+
 .ak-trans--blur:not(.ak-trans--pending) {
   filter: blur(0.34em);
   opacity: 0.85;
   cursor: pointer;
 }
 
+/* ── Taşıma tutamacı ve kılavuz çizgileri ───────────────────────── */
+
+.ak-grip {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  display: grid;
+  grid-template-columns: repeat(2, 3px);
+  gap: 3px;
+  align-content: center;
+  justify-content: center;
+  width: 20px;
+  height: 34px;
+  margin-right: 4px;
+  transform: translateY(-50%);
+  border-radius: 6px;
+  background: rgb(14 14 16 / 0.72);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.16s ease, background-color 0.16s ease;
+  touch-action: none;
+}
+
+/* tutamaçla kutu arasındaki boşlukta fare kutunun üstünde sayılsın */
+.ak-grip::after {
+  content: "";
+  position: absolute;
+  inset: -6px -6px -6px -4px;
+}
+
+.ak-grip i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.78);
+}
+
+.ak-sub:hover .ak-grip,
+.ak-dragging .ak-grip {
+  opacity: 1;
+}
+
+.ak-grip:hover,
+.ak-dragging .ak-grip {
+  background: rgb(14 14 16 / 0.92);
+}
+
+.ak-dragging .ak-grip,
+.ak-dragging .ak-sub {
+  cursor: grabbing;
+}
+
+.ak-dragging .ak-sub {
+  outline: 1px solid rgb(255 255 255 / 0.28);
+  outline-offset: 3px;
+}
+
+.ak-guide {
+  position: absolute;
+  background: color-mix(in srgb, var(--ak-amber) 85%, transparent);
+  pointer-events: none;
+}
+
+.ak-guide--v {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.ak-guide--h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
 /* ── Kelimeler ──────────────────────────────────────────────────── */
 
 .ak-word {
   position: relative;
-  margin: 0 -0.06em;
-  padding: 0 0.06em;
-  border-radius: 0.16em;
+  margin: 0 -0.05em;
+  padding: 0 0.05em;
+  border-radius: 0.18em;
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 
+/* yeni: ince noktalı alt çizgi */
 .ak-word--new {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--ak-c-new) 90%, transparent);
-  text-decoration-thickness: max(1.5px, 0.07em);
-  text-underline-offset: 0.2em;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--ak-c-new) 68%, transparent);
+  text-decoration-thickness: max(1px, 0.05em);
+  text-underline-offset: 0.24em;
 }
 
+/* bilmiyorum: renk + yumuşak alt vurgu (dolgu yok) */
 .ak-word--unknown {
   color: var(--ak-c-unknown);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ak-c-unknown) 42%, transparent);
+  text-decoration-thickness: max(1px, 0.05em);
+  text-underline-offset: 0.24em;
 }
 
 .ak-word--known {
@@ -143,7 +279,7 @@
 }
 
 .ak-word:hover {
-  background: color-mix(in srgb, var(--ak-c-unknown) 26%, transparent);
+  background: rgb(255 255 255 / 0.16);
 }
 
 .ak-word--active,
@@ -212,7 +348,7 @@
   pointer-events: none;
 }
 
-:host([data-ak-position="top"]) .ak-hint {
+:host([data-ak-side="below"]) .ak-hint {
   top: calc(100% + 6px);
   bottom: auto;
 }
@@ -289,7 +425,7 @@
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-:host([data-ak-position="top"]) .ak-toast {
+:host([data-ak-side="below"]) .ak-toast {
   top: auto;
   bottom: 12%;
 }
@@ -307,10 +443,9 @@
   top: 0;
   width: min(320px, calc(100cqw - 16px));
   max-height: min(78cqh, 460px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 12px 14px 10px;
   border: 1px solid rgba(242, 184, 75, 0.32);
   border-radius: 8px;
@@ -323,6 +458,22 @@
   pointer-events: auto;
   cursor: default;
   visibility: hidden;
+}
+
+.ak-card > * {
+  flex: none;
+}
+
+/* çeviri, sözlük, AI ve bağlam: kart kısalınca yalnız bu bölüm kayar */
+.ak-card > .ak-card-body {
+  flex: 1 1 auto;
+  min-height: 3.2em;
+  margin-right: -8px;
+  padding-right: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }
 
 .ak-card--placed {
@@ -570,6 +721,46 @@
   font-weight: 600;
 }
 
+/* öğrenme puanı (bilmiyorum kelimeler) */
+.ak-card-score {
+  margin-top: 10px;
+}
+
+.ak-score-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ak-score-num {
+  color: #f3efe8;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ak-score-note {
+  color: var(--ak-dim);
+}
+
+.ak-score-bar {
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.13);
+  overflow: hidden;
+}
+
+.ak-score-bar i {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 3px;
+  background: var(--ak-amber);
+  transition: width 0.3s ease;
+}
+
 .ak-card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -705,6 +896,8 @@
   .ak-word,
   .ak-badge,
   .ak-toast,
+  .ak-grip,
+  .ak-score-bar i,
   .ak-btn {
     transition: none;
   }

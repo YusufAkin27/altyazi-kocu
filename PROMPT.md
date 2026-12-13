@@ -475,6 +475,246 @@ video yeniden oynayınca `stopSpeak`. `no-voice` durumunda düğme soluk + "Bu d
 **Arayüz:** Ayarlar ve popup'ta "Kelimeye tıklayınca seslendir" anahtarı ve "Okuma hızı" kaydırıcısı;
 Yardım'da kısa açıklama.
 
+### 0.18 Arka planda AI kurulumu ve kaldırma (sonradan eklendi, önceliklidir; 0.13'ü günceller)
+
+Kullanıcı "Kur ve optimize et"e bastıktan sonra kurulum sayfasını kapatsa ya da başka sayfaya geçse
+bile kurulum **arka planda** tamamlanır: indirme, hız testi, otomatik ayar.
+
+- İndirme kullanıcı hareketi gerektirdiği için `create()` çağrıları yine tıklamada, kurulum sayfasında
+  başlatılır; hemen ardından sayfa service worker'a `{type:"aiSetupStart", learnLang, targetLang}` gönderir.
+- Worker offscreen belgeyi oluşturur ve kurulum işini ona devreder (worker uyuyabilir; offscreen belge
+  kurulum bitene kadar açık kalır ve boşta kapanma sayacı kurulum sırasında çalışmaz). Offscreen:
+  `availability()` değerlerini aralıklarla yoklar ("downloading" → "available"); mümkünse ilerleme
+  yüzdesi için süren indirmeye `monitor` ile bağlanmayı dener (hata verirse yalnızca yoklar); her şey
+  hazır olunca hız testini (0.13 adım 4) kendisi yapar ve sonucu worker'a bildirir; worker 0.13 adım 5
+  eşikleriyle `translationEngine` / `aiEnabled` ayarlarını ve `aiBench`'i yazar.
+- Durum `chrome.storage.local` `aiSetup` anahtarında tutulur (yalnızca worker yazar):
+  `{state: "idle"|"running"|"done"|"failed", step, translatorProgress, modelProgress, startedAt, finishedAt, message}`.
+  Kurulum sayfası ve popup bu anahtarı `onChanged` ile izleyip ilerlemeyi gösterir; sayfa yeniden
+  açıldığında kaldığı yerden görünür. Sayfa açıkken sayfanın kendi `monitor` ilerlemesi de kullanılabilir,
+  ama doğruluk kaynağı `aiSetup`'tır ve iki yol aynı işi iki kez yapmaz (hız testi ve ayar yazımı yalnızca arka planda).
+- Bitince: eklenti simgesinde kısa rozet (`chrome.action.setBadgeText` — "✓" ya da hata için "!"; popup
+  açılınca temizlenir) ve popup'ta "AI kurulumu tamamlandı — …" özeti. Ek izin isteme (bildirim izni yok).
+- Zaman sınırı: 2 saat içinde tamamlanmazsa `failed` + anlaşılır mesaj; tarayıcı kapanıp açılırsa
+  `running` durumda kalmış kurulum, worker başlangıcında `availability()` ile yeniden değerlendirilir
+  (hazırsa test + ayar yapılır, değilse "yarıda kaldı, yeniden başlat" durumuna geçer).
+- **Kaldırma:** `{type:"aiShutdown"}` süren kurulumu da iptal eder ve `aiSetup`'ı `idle` yapar.
+
+### 0.19 Altyazı görünümü inceltme ve taşıma (sonradan eklendi, önceliklidir; 0.11'i günceller)
+
+Kullanıcı geri bildirimi: görünüm genel olarak güzel ama "yazı çok kalın", "daha kaliteli" olmalı ve
+altyazı "başka bir konuma taşınabilmeli".
+
+**Taşıma (content):**
+- Altyazı kutusunun üstüne gelince kutunun kenarında küçük bir tutamaç (grip) belirir; tutamaçtan
+  sürükleyerek altyazı videonun içinde her yere taşınır (ayrıca `Alt` + kutuyu sürükleme). Kelimelere
+  tıklama davranışı bozulmaz (sürükleme yalnızca tutamaçtan ya da Alt ile; 4 px eşiği).
+- Konum videoya göre oransal saklanır: yeni ayar `subPos: {x, y}` (kutu merkezinin x'i ve kutunun
+  dikey çapa noktası, 0–1; varsayılan `null` = `position`/`offsetY` kullan). Sürükleme bitince depoya
+  tek yazım. Kutu video sınırları içinde kalacak şekilde kıstırılır; video boyutu/tam ekran değişince oran korunur.
+- Yatay ortaya ve alt/üst varsayılan çizgilere yaklaşınca hafif mıknatıslanma (snap) ve ince kılavuz çizgisi.
+- Tutamaca çift tık ya da Ayarlar'daki "Konumu sıfırla" → `subPos: null`. Ayarlar'da `position`/`offsetY`
+  değiştirilirse `subPos` temizlenir.
+- Kelime kartı ve ipucu, kutunun yeni yerine göre boş tarafa açılır.
+
+**Tipografi ve kutu (content + overlay.css):**
+- Varsayılan `fontWeight` 600 → **500**; çeviri satırı 400. Aralık 300–800.
+- Yazı yığını: `"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif`;
+  serif: `Georgia, "Iowan Old Style", "Times New Roman", serif`. Okunaklılık: `line-height` ≈ 1.35,
+  `text-wrap: balance`, hafif harf aralığı, `font-kerning`, yumuşak çok katmanlı metin gölgesi (kaba siyah kontur değil).
+- Yeni ayarlar: `bgStyle: "box" | "line" | "none"` (varsayılan `"box"`; "line" = her satırın arkasında
+  metne oturan şerit; "none" = yalnız gölge), `boxRadius: 8` (0–20 px), `maxWidth: 80` (40–95, video
+  genişliğinin %'si), `lineGap: 0.25` (0–0.8 em; orijinal ile çeviri arası).
+- Kelime vurguları incelir: "bilmiyorum" için dolgu yerine yumuşak alt vurgu/renk; "yeni" için ince
+  noktalı alt çizgi; hover'da zarif arka plan. Renkler yine `--ak-color-*` değişkenlerinden.
+- Yeni CSS değişkenleri/öznitelikler (popup/Ayarlar önizlemesi de aynılarını kullanır): `--ak-x`, `--ak-y`
+  (yüzde), `--ak-radius`, `--ak-max-width`, `--ak-line-gap`, `data-ak-bg="box|line|none"`.
+- Hazır temalar güncellenir (Sinema: 500 kalınlık, box 0.5; Yüksek kontrast; Sade: bg none + gölge; Büyük; yeni "İnce": 400 kalınlık, line stili).
+
+**Geçiş (service worker):** yeni ayar `settingsVersion: 2`. Depoda `settingsVersion` yoksa/1 ise ve
+`fontWeight === 600` ise (eski varsayılan) 500'e çekilir; ardından `settingsVersion: 2` yazılır.
+Kullanıcının bilerek seçtiği diğer değerlere dokunulmaz. Geçiş worker başlangıcında bir kez çalışır.
+
+**Arayüz:** Ayarlar > Altyazı görünümü'ne zemin stili (segment), köşe yuvarlaklığı, en fazla genişlik,
+satır aralığı, "Konumu sıfırla" ve "Altyazıyı videoda sürükleyerek taşıyabilirsin" açıklaması; önizleme hepsini yansıtır.
+
+### 0.20 Puanla öğrenme: "biliyorum" elle işaretlenmez, kazanılır (sonradan eklendi, önceliklidir; 0.9 ve 0.16'yı günceller)
+
+Kullanıcı isteği: bilmediklerim listesindeki bir kelime **elle "biliyorum" yapılamaz**. Her kelimenin
+bir öğrenme puanı vardır; oyunlarda doğru cevap puanı biraz artırır, yanlış düşürür; puan eşiği
+aşınca kelime **otomatik** "biliyorum" olur. "Bilmiyorum" elle işaretlenebilir.
+
+**Depolama — kelime kaydına ek alanlar (yalnızca service worker yazar):** `score` (0–100 tam sayı,
+varsayılan 0), `scoreDay` ("YYYY-MM-DD", ""), `scoreDayGain` (o gün kazanılan puan, 0), `masteredAt` (ms, 0).
+
+**`reviewWord` genişler:** `{type:"reviewWord", id, correct, game, hint?}` → `{ok, entry, delta, promoted}`.
+- Doğru cevap kazancı oyuna göre: `cards` +6 (öz-değerlendirme, en düşük), `match` +8, `choice` +10,
+  `cloze` +12, `listen` +14, `typing` +15. Bilinmeyen `game` → +8. `hint: true` ise kazanç 0, ceza yok.
+- Yanlış: −10 (alt sınır 0).
+- Günlük sınır: bir kelime bir günde en çok +40 kazanabilir (aynı gün aynı kelimeyi tekrar tekrar
+  yaparak geçmek olmasın; öğrenme en az 3 güne yayılır). Sınır dolunca `delta: 0` ve yanıtta `capped: true`.
+- `score >= 100` olunca: `learned: true`, `masteredAt = now`, `promoted: true`.
+- `box`/`due` kuralı (0.16) aynen sürer.
+- Geri alma: `updateWord {learned:false}` (biliyorum → bilmiyorum) `score`'u 40'a, `box`/`due`'yu 0'a çeker.
+- `saveWord` ile **yeni** kayıt `learned:true` olarak eklenebilir (altyazıda "zaten biliyorum" — aşağıya bak;
+  `score` 100 yazılır). Mevcut bilmiyorum kaydı için `updateWord {learned:true}` yalnızca "geri al"
+  (yanlışlıkla sol tık) akışında kullanılır; arayüzlerde bunun dışında gönderilmez.
+- İçe aktarma bu alanları temizleyip korur.
+
+**Kelime Defteri (0.9'u günceller):** satırlardaki "Bilmiyorum | Biliyorum" düğme çifti kalkar.
+- Bilmediklerim satırında: öğrenme puanı çubuğu + sayı ("62 / 100") ve bugün sınır dolduysa küçük
+  "bugünlük doldu" notu; "Çalış" bağlantısı. Biliyorum yapma düğmesi YOK.
+- Bildiklerim satırında: "Bilmediklerime geri al" düğmesi (onaysız, geri al'lı toast) ve varsa öğrenilme tarihi.
+- Sıralamaya "öğrenmeye en yakın" (puan azalan) ve "en zorlanılan" (yanlış sayısı) eklenir.
+
+**Çalış (0.16'yı günceller):** her cevaptan sonra geri bildirimde kazanılan/kaybedilen puan ("+10",
+"−10", "bugünlük doldu") ve kelimenin puan çubuğunun yeni hali görünür. Tur sonunda: kelime başına puan
+değişimi, **öğrenilen kelimeler** bölümü (bu turda 100'e ulaşıp otomatik "biliyorum" olanlar; sakin bir
+kutlama) — eski "box 5 → artık biliyorum olarak işaretle" önerisi kaldırılır. Ana ekranda kutu
+dağılımının yanında/yerinde puan dağılımı (0–24 / 25–49 / 50–74 / 75–99) ve "öğrenmeye yakın" kelimeler.
+Kart oyunu "Biliyordum / Bilemedim" öz-değerlendirmesiyle kalır (en düşük puanı verir). Yazma oyununda
+ipucu kullanımı `hint:true` gönderir. Oyun kartlarında her oyunun doğru cevap puanı küçük bir etiketle görünür.
+
+**Altyazı kelime kartı (content; 0.9/0.15'i günceller):**
+- Durumu *yeni* olan kelimede: **Bilmiyorum** ve **Zaten biliyorum** düğmeleri (ikincisi doğrudan
+  bildiklerime ekler — filmde karşılaşılan, kullanıcının zaten bildiği kelimeler için; "cümledeki diğer
+  yeni kelimeleri biliyorum" düğmesi de kalır).
+- Durumu *bilmiyorum* olan kelimede: "Biliyorum" düğmesi YOK; yerinde puan çubuğu ("Öğrenme 40 / 100 —
+  oyunlarla ilerler") ve **Kaldır**. Klavye `2` bu durumda etkisizdir.
+- Durumu *biliyorum* olan kelimede: **Bilmiyorum** (geri alır) ve Kaldır.
+- Sol tıkla yanlışlıkla eklenen kelimede "Geri al" aynen çalışır (önceki duruma döner).
+
+**Yardım/README:** puan sistemi kısa ve net anlatılır (oyun başına puan, günlük sınır, 100'de öğrenilmiş sayılır).
+
+### 0.21 Yeni oyunlar ve Çalış düzeni (sonradan eklendi, önceliklidir; 0.16 ve 0.20'yi genişletir)
+
+Mevcut altı oyuna altı yeni oyun eklenir. Her oyun gerçek bir beceriyi çalıştırmalı (süs değil), kısa
+ve akıcı olmalı, klavye + dokunmatikle oynanmalı, 360 px'te rahat olmalı. Çalış ana ekranında oyunlar
+beceriye göre dört grupta gösterilir; her oyun kartında şematik küçük görsel, tek cümle açıklama,
+doğru cevap puanı ve en az kelime şartı bulunur.
+
+| Grup | Oyun | `game` | Puan | Kısa tarif |
+|---|---|---|---|---|
+| Tanıma | Kartlar | `cards` | +6 | (mevcut) |
+| Tanıma | Çoktan seçmeli | `choice` | +10 | (mevcut) |
+| Tanıma | Eşleştirme | `match` | +8 | (mevcut) |
+| Tanıma | **Hafıza** | `memory` | +8 | Kapalı kartlar; kelime ↔ çeviri çiftlerini açarak bul (6 çift; dar ekranda 4). Hamle sayısı görünür. Bir çifte ait kartı ikiden fazla kez açıp tutturamamak o kelime için yanlış sayılır. |
+| Tanıma | **Hızlı tur** | `speed` | +6 | 60 sn: kelime + bir çeviri gösterilir, "Doğru mu?" → Evet / Hayır (←/→). Yarı yarıya doğru/yanlış eşleşme. Seri sayacı; süre bitince özet. Süre baskısı istemeyenler için "süresiz" seçeneği. |
+| Hatırlama | Yazma | `typing` | +15 | (mevcut) |
+| Hatırlama | **Harf karıştırma** | `scramble` | +12 | Kelimenin harfleri karışık karolar; sırayla seçerek/klavyeden yazarak kelimeyi kur. Çeviri ipucu olarak görünür. Yanlış harf anında geri sallanır; 3 yanlıştan sonra kelime yanlış sayılır. Boşluklu/tireli kelimelerde ayraçlar yerinde sabit. |
+| Hatırlama | **Harf tahmini** | `guess` | +12 | Çeviri + boş harf kutuları; harf harf tahmin (ekran klavyesi + fiziksel klavye). 6 yanlış hakkı, kalan hak sade bir göstergeyle (çizim/şiddet imgesi yok). |
+| Bağlam | Boşluk doldurma | `cloze` | +12 | (mevcut) |
+| Bağlam | **Cümle kurma** | `sentence` | +12 | Kelimenin kaydedildiği film cümlesinin sözcükleri karışık karolar; doğru sıraya diz (tıklayarak ya da sürükleyerek). Çeviri üstte görünür. 4–12 sözcüklü cümlesi olan kelimeler girer; aynı sözcükten iki tane varsa ikisi de birbirinin yerine kabul edilir. |
+| Dinleme | Dinleme (yaz) | `listen` | +14 | (mevcut) |
+| Dinleme | **Dinle ve seç** | `listenChoice` | +10 | Kelime seslendirilir; 4 çeviri seçeneğinden doğruyu seç (yazmak istemeyenler için). Ses yoksa devre dışı. |
+
+Kurallar:
+- Her oyun cevabı `reviewWord {id, correct, game}` ile bildirir (0.20 puanları); service worker puan
+  tablosuna yeni `game` anahtarları eklenir (yukarıdaki değerler).
+- **Karışık tur** yeni oyunları da döndürür; her kelime için uygun oyun seçilir (cümlesi yoksa cümle
+  kurma/boşluk doldurma gelmez; ses yoksa dinleme gelmez) ve düşük puanlı kelimeye tanıma, yüksek
+  puanlı kelimeye hatırlama/bağlam oyunu gelir (0–39 tanıma, 40–69 karışık, 70+ hatırlama ağırlıklı).
+- **Günün hedefi:** ana ekranın en üstünde günlük hedef (varsayılan 20 doğru cevap; ayar: 10 / 20 / 40,
+  `studyDailyGoal`) ilerleme halkasıyla ve seri (art arda hedefi tutturulan gün). `studyStats` kullanılır.
+- Çeldiriciler ve karıştırmalar saf fonksiyonlarda; aynı girdiyle test edilebilir (tohumlu rastgele).
+- Türkçe/aksanlı harfler: harf oyunlarında büyük-küçük dönüşümü yerel ayardan bağımsız ve öğrenilen
+  dile uygun yapılır (karolarda kelimenin kendi yazımındaki harfler küçük harfle gösterilir; karşılaştırma
+  normalize `id` kuralıyla); ekran klavyesi kelimelerde geçen harflerden + dilin temel alfabesinden kurulur.
+- Sürükle-bırak olan her yerde tıklama/klavye eşdeğeri vardır. Animasyonlar kısa; `prefers-reduced-motion`'da yok.
+- Görsel dil 0.14 tasarım sistemi; çocuksu oyunlaştırma, konfeti, can/kalp, şiddet imgesi yok.
+
+### 0.22 Hesap ve bulut eşitleme — Supabase, e-posta + şifre (sonradan eklendi, önceliklidir)
+
+Kullanıcı kararı: Supabase; yalnızca e-posta + şifre. Amaç: kullanıcı hesap oluşturup ilerler, mevcut
+hesabı varsa giriş yapıp bağlar; kelimeler ve ilerleme hesaba bağlıdır; ileride aynı hesapla mobil
+uygulama aynı veriyi kullanacak (şimdilik yalnızca eklenti).
+
+**İlkeler**
+- Derleme adımı yok → Supabase SDK'sı kullanılmaz; Auth (GoTrue) ve veritabanı (PostgREST) düz `fetch`
+  ile çağrılır. Uç noktaları ve yanıt şekillerini **güncel Supabase belgelerinden doğrula**, ezberden yazma.
+- Şifre asla saklanmaz, loglanmaz; yalnızca HTTPS ile Supabase Auth'a gider. Depoda yalnızca oturum
+  belirteçleri (`cloudSession`: access/refresh token, expires_at, user id, e-posta) tutulur; yalnızca
+  service worker okur/yazar/yeniler. İçerik betikleri (yabancı sitelerde çalışır) belirteçlere asla erişmez
+  ve hesapla ilgili hiçbir mesaj gönderemez (worker, hesap mesajlarını yalnızca eklenti sayfalarından kabul eder: `sender.tab` yok ya da `sender.url` eklenti kökenli).
+- Yapılandırma: `src/shared/cloud-config.js` → `SUPABASE_URL`, `SUPABASE_ANON_KEY` (ikisi de boş gelir;
+  kullanıcı kendi projesinden doldurur). anon anahtarı herkese açık olacak şekilde tasarlanmıştır;
+  `service_role` anahtarı ASLA eklentiye konmaz (kurulum belgesinde açık uyarı). Yapılandırma boşsa
+  eklenti bugünkü gibi yerel çalışır ve Hesap sayfası "sunucu bağlanmadı" + kurulum adımlarını gösterir.
+- Veri güvenliği satır düzeyi güvenlikle (RLS) sağlanır: herkes yalnızca kendi satırlarını okur/yazar.
+
+**Sunucu şeması — `supabase/schema.sql` (kullanıcı SQL Editor'da bir kez çalıştırır; yeniden çalıştırılabilir olmalı):**
+- `words (user_id uuid references auth.users on delete cascade, id text, data jsonb, updated_at timestamptz, deleted boolean default false, primary key (user_id, id))`
+- `user_state (user_id uuid primary key, settings jsonb, study_stats jsonb, updated_at timestamptz)`
+- RLS açık; select/insert/update/delete politikaları `auth.uid() = user_id`. `updated_at` üzerinde indeks.
+- Hesabı ve tüm veriyi silmek için `delete_my_account()` RPC'si (`security definer`, yalnızca çağıranın kendi kullanıcısını siler).
+- Mobil uygulama aynı şemayı kullanacağı için dosya yorumlarla belgelenir.
+- `docs/SUPABASE-KURULUM.md`: proje açma, SQL çalıştırma, URL + anon anahtarını bulup config dosyasına
+  yazma, e-posta doğrulama ayarı (açık/kapalı seçenekleri ve etkisi), şifre sıfırlama yönlendirmesi — adım adım, Türkçe.
+
+**Eşitleme (yalnızca service worker; `src/background/sync.js`, `importScripts` ile):**
+- Yerel-önce: eklenti çevrimdışı da tam çalışır; `words` yerelde doğruluk kaynağıdır, bulut kopyadır.
+- Her kelime kaydına `updatedAt` (ms) eklenir (her yazımda güncellenir); silinenler için yerelde
+  `tombstones: {id: deletedAt}` tutulur (30 gün sonra budanır).
+- İtme: değişen id'ler kuyruğa girer, ~3 sn debounce ile toplu `upsert`. Çekme: `updated_at > cursor`
+  olan satırlar. Tetikleyiciler: değişiklik, giriş, tarayıcı açılışı, `chrome.alarms` ile 15 dakikada bir
+  (manifest'e `"alarms"`), ve elle "Şimdi eşitle". Hata/çevrimdışı → üstel beklemeyle yeniden dene; kuyruk kalıcı.
+- Çakışma: kayıt bazında son yazan kazanır (`updatedAt`); puan/tekrar alanlarında `lastReviewed`'i yeni
+  olan tarafın `score/box/due/correct/wrong` değerleri kalır; silme, daha yeni bir güncellemeye yenilir.
+- `user_state`: ayarlardan yalnızca cihazdan bağımsız olanlar eşitlenir (dil, görünüm, çalışma tercihleri);
+  cihaza özgü olanlar (`aiEnabled`, `translationEngine`, `disabledSites`, `subPos`, `uiTheme`) eşitlenmez. `studyStats` gün bazında birleştirilir (büyük olan).
+- Durum `cloudState` anahtarında: `{signedIn, email, lastSyncAt, pending, status: "idle"|"syncing"|"offline"|"error", message}`.
+
+**Service worker mesajları (yalnızca eklenti sayfalarından):**
+`authSignUp {email, password}`, `authSignIn {email, password}`, `authSignOut {keepLocal: boolean}`,
+`authResetPassword {email}`, `authDeleteAccount {password}` (önce yeniden giriş doğrulaması),
+`syncNow`, `cloudStatus`. Yanıtlar `{ok, ...}` / `{ok:false, error, code}`; hata metinleri Türkçe ve
+anlaşılır (yanlış şifre, e-posta kayıtlı, e-posta doğrulanmadı, zayıf şifre, ağ yok, sunucu bağlanmadı).
+
+**Akışlar**
+- *Kayıt:* e-posta + şifre (en az 8 karakter, güç göstergesi, göster/gizle) → e-posta doğrulaması açıksa
+  "e-postanı kontrol et" durumu; doğrulanınca giriş.
+- *Giriş / mevcut hesabı bağlama:* bu cihazda yerel kelimeler varsa ve hesapta da veri varsa birleştirilir
+  (yukarıdaki çakışma kuralı); kullanıcıya önce özet gösterilir: "Bu cihazda N kelime, hesabında M kelime — birleştirilecek."
+- *Çıkış:* "Bu cihazdaki kelimeleri tut / sil" seçimi.
+- *Hesap zorunluluğu:* sunucu yapılandırılmışsa ve kullanıcı giriş yapmamışsa uygulama sayfaları ve popup
+  bir karşılama ekranıyla "Hesap oluştur / Giriş yap"a yönlendirir (`requireAccount`, config'te, varsayılan `true`).
+  Altyazı overlay'i giriş yapılmadan da çalışır ama kelime kaydı yerine "kaydetmek için giriş yap" der
+  (çeviri ve kısayollar çalışır). Sunucu yapılandırılmamışsa hiçbir kısıt yoktur.
+
+**Arayüz:** uygulama kabuğuna **Hesap** sayfası (`src/account/*`): kayıt / giriş sekmeleri, şifremi unuttum,
+oturum açıkken e-posta, eşitleme durumu (son eşitleme, bekleyen değişiklik, "Şimdi eşitle"), çıkış,
+"Hesabımı ve verilerimi sil" (onay + şifre). Popup başlığında küçük hesap/eşitleme göstergesi.
+Görsel dil 0.14. Form erişilebilirliği: `autocomplete` (`email`, `new-password`, `current-password`), etiketler, hata duyuruları.
+
+**Test:** sahte Supabase sunucusu (yerel Node; GoTrue + PostgREST'in kullanılan uçlarını taklit eder)
+ile: kayıt, giriş, belirteç yenileme, itme/çekme, iki "cihaz" (iki depolama) arasında çakışma ve silme,
+çevrimdışı kuyruk, yanlış şifre, içerik betiğinden gelen hesap mesajının reddi. Gerçek Supabase projesiyle
+uçtan uca deneme kullanıcının projesi hazır olduğunda yapılır; yapılmadıysa açıkça belirtilir.
+
+### 0.23 Logo, eklenti kimliği ve hareket tasarımı (sonradan eklendi, önceliklidir; 0.14'ü genişletir)
+
+**Logo ve simgeler:** özgün, sade, küçük boyutta okunaklı bir işaret — ürünün özünden (iki satırlı
+altyazı: orijinal + çeviri; altı çizili/işaretli kelime) türetilir; hazır ikon/başka markanın
+biçimi kullanılmaz, harf logosu ya da genel "konuşma balonu" klişesinden kaçınılır. Tek ana kaynak:
+`icons/logo.svg` (el yazımı, temiz yol verisi). Bundan `icon16/32/48/128.png` üretilir (16 px'te ayrıntı
+sadeleştirilmiş ayrı çizim gerekebilir; koyu ve açık araç çubuğunda görünürlük denetlenir). Aynı işaret
+uygulama kabuğunda, popup başlığında, boş durumlarda ve yükleme anlarında tutarlı kullanılır.
+`manifest.json`: `icons` + `action.default_icon` (16/32/48/128), ad "Altyazı Koçu", ≤ 132 karakterlik
+net bir `description` (ne yaptığını söyler; abartısız), `action.default_title`.
+
+**Hareket tasarımı (eklenti sayfaları):** tek bir hareket dili — `ui.css`'te süre ve eğri belirteçleri
+(ör. 120 / 200 / 320 ms; tek bir standart eğri + tek bir "giriş" eğrisi). Hareket anlam taşır, süs değildir:
+- Sayfa/bölüm girişleri: içerik hafif yukarı kayarak ve belirerek gelir (kademeli, toplam ≤ 400 ms).
+- Sekme/segment geçişlerinde kayan seçim göstergesi; anahtar, düğme, kart için basılı/hover geri bildirimi.
+- Liste değişimleri (defterde ekleme/silme/sekme değiştirme), toast, onay penceresi, açılır bölümler: yumuşak giriş-çıkış.
+- İlerleme: puan çubuğu ve hedef halkası değere doğru akarak dolar; sayılar kısa sayaçla değişir.
+- Oyunlar: doğru/yanlış geri bildirimi (kısa onay vurgusu / küçük sallanma), kart çevirme, karo yerleşmesi,
+  tur sonu özetinin kademeli gelişi, kelime "öğrenildi" anı için sakin tek bir kutlama hareketi (konfeti yok).
+- Logo: yükleme ve boş durumlarda iki çizginin sırayla belirmesi gibi küçük bir imza hareketi.
+- Kurallar: yalnızca `transform`/`opacity` (yerleşim tetiklemeyen), 60 fps; görünmeyen öğede animasyon
+  çalışmaz; `prefers-reduced-motion`'da hepsi kapanır (durum yine anlaşılır); hiçbir animasyon etkileşimi
+  bekletmez (kullanıcı hemen tıklayabilir); sonsuz döngülü dikkat dağıtıcı hareket yok.
+
 ## 1. Ürün
 
 Netflix'te dizi/film izlerken dil öğrenmeye yarayan bir Chrome eklentisi (Manifest V3).

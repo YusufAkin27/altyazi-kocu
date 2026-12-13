@@ -19,7 +19,7 @@ body.popup {
 }
 .pop-mark { display: inline-flex; }
 .pop-head-text { flex: 1; min-width: 0; }
-.pop-head h1 { font-size: 15px; line-height: 1.25; letter-spacing: 0; }
+.pop-head h1 { font-size: 15px; line-height: 1.25; letter-spacing: -0.005em; }
 .pop-head p { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.3; }
 
 .pop-tabs { flex: none; gap: var(--s4); padding: 0 var(--s4); }
@@ -34,6 +34,7 @@ body.popup {
   scrollbar-color: var(--border-strong) transparent;
 }
 body.is-off .pop-body [role="tabpanel"] { opacity: 0.5; }
+.pop-body [role="tabpanel"]:not([hidden]) { animation: ak-fade var(--dur-2) linear; }
 
 /* Sıkı satırlar */
 .popup .rows { border-top: 0; }
@@ -91,11 +92,13 @@ body.is-off .pop-body [role="tabpanel"] { opacity: 0.5; }
   border-bottom: 1px solid var(--border);
 }
 .pop-preview + .subhead { border-top: 0; margin-top: 0; }
-.pop-reset { padding: var(--s2) 0 var(--s1); }
+.pop-reset { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s2) 0 var(--s1); }
+.popup .preset { font-size: 11px; }
+.popup .presets { gap: 6px; }
 
 /* Cihaz içi AI sekmesi */
 .pop-setup { margin-top: var(--s2); }
-.pop-note { padding: var(--s2) 0; color: var(--text-muted); font-size: var(--fs-xs); }
+.pop-note { padding: 6px 0 var(--s1); color: var(--text-muted); font-size: var(--fs-xs); }
 
 /* Alt bölüm: kelime sayıları, son kelimeler, bağlantılar */
 .pop-foot {
@@ -109,9 +112,80 @@ body.is-off .pop-body [role="tabpanel"] { opacity: 0.5; }
 .recent { margin-top: 2px; }
 .recent li { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
 .recent li + li { border-top: 1px solid var(--border); }
-.recent .w { flex: none; max-width: 55%; font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent .w { flex: none; max-width: 55%; font-family: var(--font-word); font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent .t { flex: 1; min-width: 0; color: var(--text-muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop-hint { margin-top: var(--s1); color: var(--text-muted); font-size: var(--fs-xs); }
 .pop-actions { display: flex; gap: var(--s2); margin-top: 10px; }
 .pop-actions .btn { min-height: 34px; padding-left: var(--s2); padding-right: var(--s2); font-size: var(--fs-sm); }
 .pop-actions .btn:not(.btn-icon) { flex: 1; }
+
+/* Bu sayfada durum (tanılama) */
+/* Tek satır: nokta + sonuç cümlesi + (gerekirse) "Sayfayı yenile" + kapalı "Ayrıntılar". Açılınca alt satıra iner. */
+.pop-diag { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s2); border-bottom: 1px solid var(--border); }
+.pop-diag-line { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0; }
+.pop-diag-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
+.pop-diag-dot[data-tone="success"] { background: var(--success); }
+.pop-diag-dot[data-tone="warning"] { background: var(--warning); }
+.pop-diag-text { flex: 1; min-width: 0; font-size: var(--fs-xs); line-height: 1.3; padding: 4px 0; }
+.pop-diag-more { flex: none; border-top: 0; }
+.pop-diag-more[open] { flex: 1 1 100%; min-width: 0; }
+.pop-diag[data-reload] .pop-diag-more:not([open]) { display: none; }
+.pop-diag .btn-sm { flex: none; }
+.pop-diag-more summary { min-height: 30px; font-size: var(--fs-xs); gap: 6px; }
+.pop-diag-more[open] summary { min-height: 24px; }
+.pop-diag-pre {
+  max-height: 180px;
+  margin: 0;
+  padding: var(--s2);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.pop-diag-foot { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* Hesap / eşitleme göstergesi ve giriş karşılaması (0.22; popup/account.js) */
+.pop-cloud {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.pop-cloud[hidden] { display: none; }
+.pop-cloud:hover { background: var(--bg-hover); color: var(--text); }
+.pop-cloud::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  background: var(--border-strong);
+}
+.pop-cloud[data-tone="success"]::after { background: var(--success); }
+.pop-cloud[data-tone="info"]::after { background: var(--info); }
+.pop-cloud[data-tone="warning"]::after { background: var(--accent-border); }
+.pop-cloud[data-tone="danger"]::after { background: var(--danger); }
+.pop-gate { padding: var(--s4) var(--s4) var(--s5); border-top: 1px solid var(--border); }
+.pop-gate[hidden] { display: none; }
+.pop-gate h2 { font-size: var(--fs-lg); }
+.pop-gate p { margin-top: 6px; color: var(--text-muted); }
+.pop-gate-actions { display: flex; gap: var(--s2); margin-top: var(--s4); }
+.pop-gate-actions .btn { flex: 1; }
+body.is-gated .pop-tabs, body.is-gated .pop-body, body.is-gated .pop-foot { display: none; }

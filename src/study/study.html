@@ -6,6 +6,7 @@
   <title>Çalış | Altyazı Koçu</title>
   <script src="../shared/theme.js"></script>
   <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="../shared/demos.css">
   <link rel="stylesheet" href="study.css">
 </head>
 <body data-page="study">
@@ -14,16 +15,39 @@
     <main class="app-main">
       <div class="app-content app-content--narrow">
 
-        <!-- Ana ekran: sayılar, tur ayarları, oyun kartları, ilerleme. -->
+        <!-- Ana ekran: günün hedefi, sayılar, tur ayarları, oyun grupları, ilerleme. -->
         <div id="study-home">
           <header class="page-head">
             <div class="page-head-text">
               <h1>Çalış</h1>
-              <p class="lead">Bilmediklerim listendeki kelimeleri kısa oyunlarla tekrar et. Bildiğin kelime daha seyrek, zorlandığın kelime daha sık gelir.</p>
+              <p class="lead">Bilmediklerim listendeki kelimeleri kısa oyunlarla çalış. Doğru cevap kelimenin puanını artırır; 100 puana ulaşan kelime kendiliğinden Bildiklerim’e geçer.</p>
             </div>
           </header>
 
           <div id="home-ready" hidden>
+            <section class="goal" aria-labelledby="h-goal">
+              <div class="goal-ring" id="goal-ring" role="img" aria-label="">
+                <svg viewBox="0 0 64 64" class="ring" aria-hidden="true" focusable="false">
+                  <circle class="ring-track" cx="32" cy="32" r="27"></circle>
+                  <circle class="ring-fill" id="goal-arc" cx="32" cy="32" r="27"></circle>
+                </svg>
+                <span class="goal-ring-num" aria-hidden="true"><span id="goal-done">0</span><span class="goal-ring-of" id="goal-of">/ 20</span></span>
+              </div>
+              <div class="goal-text">
+                <h2 id="h-goal">Günün hedefi</h2>
+                <p id="goal-line"></p>
+                <p id="goal-streak" class="muted small">Seri: <span id="n-streak">0</span> gün</p>
+              </div>
+              <div class="goal-pick">
+                <span id="goal-label" class="muted small">Günlük hedef</span>
+                <span class="seg seg-sm" id="goal-size" role="group" aria-labelledby="goal-label">
+                  <button type="button" data-value="10">10</button>
+                  <button type="button" data-value="20">20</button>
+                  <button type="button" data-value="40">40</button>
+                </span>
+              </div>
+            </section>
+
             <dl class="today" aria-label="Bugünün özeti">
               <div class="today-item today-item--main">
                 <dt>Bugün tekrar zamanı gelen</dt>
@@ -40,10 +64,6 @@
               <div class="today-item">
                 <dt>Doğru oranı</dt>
                 <dd id="n-rate">–</dd>
-              </div>
-              <div class="today-item">
-                <dt>Seri</dt>
-                <dd><span id="n-streak">0</span> <span class="today-unit">gün</span></dd>
               </div>
             </dl>
 
@@ -97,17 +117,30 @@
             <section class="section" aria-labelledby="h-games">
               <div class="section-head">
                 <h2 id="h-games">Oyunlar</h2>
-                <p class="muted small">Tek bir oyunla çalışmak için seç.</p>
+                <p class="muted small">Tek bir oyunla çalışmak için seç. Her kartta oyunun doğru cevap puanı yazar; zor oyun daha çok puan verir.</p>
               </div>
-              <ul id="games" class="game-grid"></ul>
+              <div id="games" class="game-groups"></div>
             </section>
 
-            <section class="section" aria-labelledby="h-boxes">
+            <section class="section" aria-labelledby="h-progress">
               <div class="section-head">
-                <h2 id="h-boxes">Kutular</h2>
-                <p class="muted small">Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur; yanlışta ilk kutuya döner. Son kutudaki kelimeleri “biliyorum” olarak işaretleyebilirsin.</p>
+                <h2 id="h-progress">İlerleme</h2>
+                <p class="muted small">Her kelimenin 0–100 arası bir öğrenme puanı var. Doğru cevap puanı artırır, yanlış 10 düşürür; bir kelime bir günde en çok 40 puan kazanır ve 100’e ulaşınca öğrenilmiş sayılır.</p>
               </div>
-              <ol id="box-chart" class="box-chart"></ol>
+              <div class="progress-grid">
+                <div class="progress-col">
+                  <h3 class="chart-title" id="h-scores">Puan dağılımı</h3>
+                  <ol id="score-chart" class="box-chart box-chart--4" aria-labelledby="h-scores"></ol>
+                </div>
+                <div class="progress-col">
+                  <h3 class="chart-title" id="h-boxes">Tekrar kutuları</h3>
+                  <ol id="box-chart" class="box-chart" aria-labelledby="h-boxes"></ol>
+                </div>
+              </div>
+              <p class="muted small chart-note">Kutular tekrarın zamanını belirler: doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur, yanlışta ilk kutuya döner.</p>
+              <h3 class="chart-title near-title" id="h-near">Öğrenmeye yakın</h3>
+              <ul id="near-list" class="word-list" aria-labelledby="h-near"></ul>
+              <p id="near-empty" class="muted small" hidden>Puanı 60’ı geçen kelimeler burada görünür.</p>
               <p id="untranslated" class="muted small" hidden></p>
             </section>
           </div>
@@ -149,12 +182,19 @@
   <script src="../shared/settings.js"></script>
   <script src="../shared/shell.js"></script>
   <script src="../shared/data.js"></script>
+  <script src="../shared/demos.js"></script>
   <script src="core.js"></script>
   <script src="round.js"></script>
   <script src="games/cards.js"></script>
   <script src="games/match.js"></script>
   <script src="games/choice.js"></script>
   <script src="games/typing.js"></script>
+  <script src="games/memory.js"></script>
+  <script src="games/speed.js"></script>
+  <script src="games/scramble.js"></script>
+  <script src="games/guess.js"></script>
+  <script src="games/sentence.js"></script>
+  <script src="games/listenChoice.js"></script>
   <script src="study.js"></script>
 </body>
 </html>

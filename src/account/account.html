@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hesap | Altyazı Koçu</title>
+  <script src="../shared/theme.js"></script>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="account.css">
+</head>
+<body data-page="account">
+  <div class="app">
+    <nav id="app-nav" class="app-nav"></nav>
+    <main class="app-main">
+      <div class="app-content app-content--narrow">
+        <header class="page-head">
+          <div class="page-head-text">
+            <h1>Hesap</h1>
+            <p class="lead" id="lead">Kelime defterin ve ilerlemen hesabına bağlanır; başka bir cihazda aynı hesapla kaldığın yerden sürdürürsün.</p>
+          </div>
+        </header>
+
+        <p id="notice" class="note note-warning acc-notice" role="status" hidden></p>
+
+        <!-- Durum okunurken -->
+        <section id="view-loading" class="acc-view" aria-label="Yükleniyor">
+          <div class="skel skel-cue" aria-hidden="true"></div>
+        </section>
+
+        <!-- Sunucu yapılandırılmamış -->
+        <section id="view-setup" class="acc-view" aria-labelledby="h-setup" hidden>
+          <div class="section-head">
+            <h2 id="h-setup">Hesap sunucusu bağlanmadı</h2>
+            <p>Eklenti şu anda tümüyle bu cihazda çalışıyor: kelimelerin yalnızca bu tarayıcıda duruyor ve hiçbir sunucuya gönderilmiyor. Her şey hesap olmadan da çalışır.</p>
+          </div>
+          <p id="setup-problem" class="note note-danger" role="alert" hidden></p>
+          <p class="acc-p">Kelimelerini cihazlar arasında eşitlemek için eklentiyi kendi Supabase projene bağlayabilirsin. Kurulum bir kez yapılır:</p>
+          <ol class="acc-steps">
+            <li><span><a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a> üzerinde ücretsiz bir proje aç.</span></li>
+            <li><span>Projenin SQL Editor bölümünde eklenti klasöründeki <code>supabase/schema.sql</code> dosyasını çalıştır.</span></li>
+            <li><span>Proje adresini ve herkese açık anahtarı <code>src/shared/cloud-config.js</code> dosyasına yaz.</span></li>
+            <li><span><code>chrome://extensions</code> sayfasında Altyazı Koçu'nu yeniden yükle; bu sayfa giriş ekranına dönüşür.</span></li>
+          </ol>
+          <p class="acc-p muted small">Adım adım anlatım eklenti klasöründeki <code>docs/SUPABASE-KURULUM.md</code> dosyasında. <code>service_role</code> ya da <code>sb_secret_</code> ile başlayan gizli anahtar eklentiye asla yazılmaz.</p>
+        </section>
+
+        <!-- Giriş / kayıt -->
+        <section id="view-auth" class="acc-view" aria-label="Giriş ya da kayıt" hidden>
+          <div id="pane-forms" class="acc-card">
+            <div class="tabs" role="tablist" aria-label="Hesap">
+              <button type="button" class="tab" role="tab" id="tab-signin" aria-controls="form-signin" aria-selected="true">Giriş yap</button>
+              <button type="button" class="tab" role="tab" id="tab-signup" aria-controls="form-signup" aria-selected="false" tabindex="-1">Hesap oluştur</button>
+            </div>
+
+            <form id="form-signin" class="acc-form" role="tabpanel" aria-labelledby="tab-signin" novalidate>
+              <div class="acc-field">
+                <label for="in-email">E-posta</label>
+                <input id="in-email" class="field" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
+              </div>
+              <div class="acc-field">
+                <label for="in-password">Şifre</label>
+                <div class="acc-password">
+                  <input id="in-password" class="field" type="password" name="password" autocomplete="current-password" required>
+                  <button type="button" class="btn btn-ghost btn-sm acc-reveal" data-reveal="in-password" aria-pressed="false">Göster</button>
+                </div>
+              </div>
+              <p class="acc-error" id="in-error" role="alert" hidden></p>
+              <button type="submit" class="btn btn-primary btn-lg btn-block">Giriş yap</button>
+              <p class="acc-under"><button type="button" class="acc-linkbtn" id="to-forgot">Şifremi unuttum</button></p>
+            </form>
+
+            <form id="form-signup" class="acc-form" role="tabpanel" aria-labelledby="tab-signup" novalidate hidden>
+              <div class="acc-field">
+                <label for="up-email">E-posta</label>
+                <input id="up-email" class="field" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
+              </div>
+              <div class="acc-field">
+                <label for="up-password">Şifre</label>
+                <div class="acc-password">
+                  <input id="up-password" class="field" type="password" name="new-password" autocomplete="new-password" minlength="8" maxlength="72" aria-describedby="up-strength" required>
+                  <button type="button" class="btn btn-ghost btn-sm acc-reveal" data-reveal="up-password" aria-pressed="false">Göster</button>
+                </div>
+                <div class="acc-strength" id="up-strength" data-level="0">
+                  <div class="meter" aria-hidden="true"><div class="meter-fill"></div></div>
+                  <span class="acc-strength-text" aria-live="polite">En az 8 karakter.</span>
+                </div>
+              </div>
+              <p class="acc-error" id="up-error" role="alert" hidden></p>
+              <button type="submit" class="btn btn-primary btn-lg btn-block">Hesap oluştur</button>
+              <p class="acc-under muted">Şifren yalnızca giriş sunucusuna gönderilir; eklenti onu hiçbir yere kaydetmez.</p>
+            </form>
+          </div>
+
+          <!-- Şifremi unuttum: 1) e-posta -->
+          <form id="form-forgot" class="acc-card acc-form" aria-labelledby="h-forgot" novalidate hidden>
+            <h2 id="h-forgot">Şifreni sıfırla</h2>
+            <p class="acc-p muted">Hesabının e-posta adresini yaz. Adres kayıtlıysa sıfırlama kodu içeren bir e-posta göndeririz.</p>
+            <div class="acc-field">
+              <label for="fg-email">E-posta</label>
+              <input id="fg-email" class="field" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
+            </div>
+            <p class="acc-error" id="fg-error" role="alert" hidden></p>
+            <div class="acc-actions">
+              <button type="submit" class="btn btn-primary">Kod gönder</button>
+              <button type="button" class="btn btn-ghost" data-back>Girişe dön</button>
+            </div>
+          </form>
+
+          <!-- Şifremi unuttum: 2) kod + yeni şifre -->
+          <form id="form-reset" class="acc-card acc-form" aria-labelledby="h-reset" novalidate hidden>
+            <h2 id="h-reset">Yeni şifreni belirle</h2>
+            <p class="acc-p muted"><strong id="rs-email" class="acc-email"></strong> adresi kayıtlıysa bir e-posta gönderdik. E-postadaki kodu ve yeni şifreni yaz.</p>
+            <div class="acc-field">
+              <label for="rs-code">E-postadaki kod</label>
+              <input id="rs-code" class="field acc-code" type="text" name="one-time-code" autocomplete="one-time-code" inputmode="numeric" maxlength="12" required>
+            </div>
+            <div class="acc-field">
+              <label for="rs-password">Yeni şifre</label>
+              <div class="acc-password">
+                <input id="rs-password" class="field" type="password" name="new-password" autocomplete="new-password" minlength="8" maxlength="72" aria-describedby="rs-strength" required>
+                <button type="button" class="btn btn-ghost btn-sm acc-reveal" data-reveal="rs-password" aria-pressed="false">Göster</button>
+              </div>
+              <div class="acc-strength" id="rs-strength" data-level="0">
+                <div class="meter" aria-hidden="true"><div class="meter-fill"></div></div>
+                <span class="acc-strength-text" aria-live="polite">En az 8 karakter.</span>
+              </div>
+            </div>
+            <p class="acc-error" id="rs-error" role="alert" hidden></p>
+            <div class="acc-actions">
+              <button type="submit" class="btn btn-primary">Şifreyi değiştir ve giriş yap</button>
+              <button type="button" class="btn btn-ghost" data-back>Girişe dön</button>
+            </div>
+            <p class="acc-under muted">E-postada kod yok, yalnızca bağlantı mı var? Sunucunun e-posta şablonuna kod eklenmemiş demektir; kurulum belgesindeki “Şifre sıfırlama” adımına bak.</p>
+          </form>
+
+          <!-- Kayıt sonrası: e-posta doğrulaması bekleniyor -->
+          <div id="pane-confirm" class="acc-card acc-form" aria-labelledby="h-confirm" hidden>
+            <h2 id="h-confirm" tabindex="-1">E-postanı kontrol et</h2>
+            <p class="acc-p"><strong id="cf-email" class="acc-email"></strong> adresine bir doğrulama e-postası gönderdik. İçindeki bağlantıya tıkla, sonra buraya dönüp giriş yap.</p>
+            <p class="acc-p muted" id="cf-existing" hidden>Bu adresle daha önce hesap açtıysan yeni e-posta gelmez. Giriş yapmayı ya da şifreni sıfırlamayı dene.</p>
+            <div class="acc-actions">
+              <button type="button" class="btn btn-primary" id="cf-signin">Doğruladım, giriş yap</button>
+              <button type="button" class="btn" id="cf-resend">E-postayı yeniden gönder</button>
+            </div>
+            <form id="form-code" class="acc-code-form" novalidate>
+              <div class="acc-field">
+                <label for="cf-code">E-postada kod varsa buraya yaz</label>
+                <div class="acc-inline">
+                  <input id="cf-code" class="field acc-code" type="text" name="one-time-code" autocomplete="one-time-code" inputmode="numeric" maxlength="12">
+                  <button type="submit" class="btn">Kodu doğrula</button>
+                </div>
+              </div>
+              <p class="acc-error" id="cf-error" role="alert" hidden></p>
+            </form>
+            <p class="acc-under"><button type="button" class="acc-linkbtn" data-back>Başka bir adresle dene</button></p>
+          </div>
+
+          <ul class="acc-points" id="auth-points">
+            <li><span data-icon="check" data-icon-size="16"></span><span id="local-count">Kelimelerin ve öğrenme puanların hesabında saklanır.</span></li>
+            <li><span data-icon="check" data-icon-size="16"></span><span>Altyazı ve çeviri giriş yapmadan da çalışır; hesap yalnızca kelime kaydetmek için gerekir.</span></li>
+            <li><span data-icon="check" data-icon-size="16"></span><span>İnternet yokken de çalışırsın; değişiklikler bağlantı gelince eşitlenir.</span></li>
+          </ul>
+        </section>
+
+        <!-- Giriş yapıldı, birleştirme onayı bekleniyor -->
+        <section id="view-merge" class="acc-view" aria-labelledby="h-merge" hidden>
+          <div class="acc-card acc-form">
+            <h2 id="h-merge" tabindex="-1">Kelimeler birleştirilecek</h2>
+            <div class="stats acc-merge-stats">
+              <div class="stat"><span class="stat-value" id="mg-local">0</span><span class="stat-label">bu cihazda</span></div>
+              <div class="stat"><span class="stat-value" id="mg-remote">0</span><span class="stat-label">hesabında</span></div>
+            </div>
+            <p class="acc-p" id="mg-text"></p>
+            <p class="acc-p muted">Hiçbir kelime silinmez. Aynı kelime iki tarafta da varsa en son değiştirilen kayıt, puanda ise en son çalışılan taraf kalır.</p>
+            <p class="acc-error" id="mg-error" role="alert" hidden></p>
+            <div class="acc-actions">
+              <button type="button" class="btn btn-primary" id="mg-ok">Birleştir</button>
+              <button type="button" class="btn btn-ghost" id="mg-cancel">Vazgeç ve çıkış yap</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Oturum açık -->
+        <div id="view-account" class="acc-view" hidden>
+          <section class="section acc-first" aria-labelledby="h-me">
+            <div class="section-head"><h2 id="h-me">Oturum</h2></div>
+            <div class="rows">
+              <div class="row row--wide">
+                <span class="row-text">
+                  <span class="row-label acc-email" id="me-email"></span>
+                  <span class="row-desc">Bu cihaz bu hesaba bağlı.</span>
+                </span>
+                <span class="row-control"><button type="button" class="btn" id="sign-out">Çıkış yap</button></span>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" aria-labelledby="h-sync">
+            <div class="section-head">
+              <h2 id="h-sync">Eşitleme</h2>
+              <p>Değişiklikler birkaç saniye içinde, ayrıca tarayıcı açılınca ve 15 dakikada bir kendiliğinden eşitlenir.</p>
+            </div>
+            <div class="rows">
+              <div class="row row--wide">
+                <span class="row-text">
+                  <span class="row-label"><span class="badge badge-dot" id="sync-badge">Denetleniyor</span></span>
+                  <span class="row-desc" id="sync-desc" role="status"></span>
+                </span>
+                <span class="row-control"><button type="button" class="btn" id="sync-now"><span data-icon="refresh" data-icon-size="16"></span> Şimdi eşitle</button></span>
+              </div>
+              <div class="row">
+                <span class="row-text"><span class="row-label">Son eşitleme</span></span>
+                <span class="row-control acc-value" id="sync-last">Henüz yok</span>
+              </div>
+              <div class="row">
+                <span class="row-text"><span class="row-label">Bekleyen değişiklik</span></span>
+                <span class="row-control acc-value" id="sync-pending">0</span>
+              </div>
+              <div class="row">
+                <span class="row-text"><span class="row-label">Bu cihazdaki kelime</span></span>
+                <span class="row-control acc-value" id="sync-words">0</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" aria-labelledby="h-danger">
+            <div class="section-head"><h2 id="h-danger">Hesabı sil</h2></div>
+            <div class="rows">
+              <div class="row row--wide">
+                <span class="row-text">
+                  <span class="row-label">Hesabımı ve verilerimi sil</span>
+                  <span class="row-desc">Hesabın, sunucudaki bütün kelimelerin ve ilerlemen kalıcı olarak silinir. Geri alınamaz.</span>
+                </span>
+                <span class="row-control"><button type="button" class="btn btn-danger" id="delete-account">Hesabı sil</button></span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/shell.js"></script>
+  <script src="account.js"></script>
+</body>
+</html>

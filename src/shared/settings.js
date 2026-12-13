@@ -26,7 +26,7 @@
     position: "bottom",
     offsetY: 14,
     fontFamily: "sans",
-    fontWeight: 600,
+    fontWeight: 500,
     textShadow: true,
     originalColor: "#ffffff",
     translationColor: "#f2d9a0",
@@ -36,7 +36,16 @@
     clickToSave: true,
     speakOnClick: true,
     speechRate: 0.9,
-    studyRoundSize: 10
+    studyRoundSize: 10,
+    studyDailyGoal: 20,
+    studySpeedTimed: true,
+    // 0.19: altyazı görünümü inceltme ve taşıma
+    bgStyle: "box",
+    boxRadius: 8,
+    maxWidth: 80,
+    lineGap: 0.25,
+    subPos: null,
+    settingsVersion: 2
   };
 
   const LANGS = [

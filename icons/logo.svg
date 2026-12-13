@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Altyazı Koçu">
+  <!-- Altyazı Koçu işareti: film karesinin alt yarısında iki satırlı altyazı.
+       Üst satır orijinal cümle (üç kelime); ortadaki kelime işaretli (kehribar + alt vurgu).
+       Alt satır çeviri (soluk). 32 px ve altı için sadeleştirilmiş çizim: logo-small.svg -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#1b1e23"/>
+  <rect x="5" y="5" width="118" height="118" rx="27" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2"/>
+  <rect x="18" y="55" width="30" height="11" rx="5.5" fill="#ffffff"/>
+  <rect x="53" y="55" width="30" height="11" rx="5.5" fill="#f2b84b"/>
+  <rect x="88" y="55" width="22" height="11" rx="5.5" fill="#ffffff"/>
+  <rect x="53" y="71" width="30" height="4" rx="2" fill="#f2b84b"/>
+  <rect x="34" y="85" width="60" height="10" rx="5" fill="#ffffff" fill-opacity="0.5"/>
+</svg>

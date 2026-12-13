@@ -61,35 +61,48 @@ Her kelime üç durumdan birindedir ve altyazıda buna göre görünür: **yeni*
 
 - Altyazıdaki bir kelimeye **sol tıkla**: video durur; kelimenin çevirisi, alternatif anlamları ve varsa tanımı ile örnek cümleleri küçük bir kartta açılır **ve kelime bilmediklerine eklenir** (geçtiği cümle, cümlenin çevirisi, dizi/film adı ve zamanıyla birlikte). Yanlışlıkla eklediysen karttaki **Geri al**'a bas.
 - Yalnızca bakmak istiyorsan kelimeye **sağ tıkla**: kart açılır, hiçbir şey kaydedilmez. Sol tıkın kendiliğinden eklemesini istemiyorsan Ayarlar'dan "Kelimeye sol tıklayınca bilmediklerime ekle"yi kapat.
-- Kartta durumu istediğin an değiştirebilirsin: **Bilmiyorum** (`1` ya da Enter), **Biliyorum** (`2`); **Kaldır** kelimeyi yeniden "yeni" yapar.
+- Yeni bir kelimenin kartında **Bilmiyorum** (`1` ya da Enter) ve **Zaten biliyorum** (`2`) düğmeleri vardır; **Kaldır** kelimeyi yeniden "yeni" yapar. Bilmediklerine eklediğin bir kelime elle "biliyorum" yapılamaz: Çalış bölümündeki oyunlarda puanı 100'e ulaşınca kendiliğinden öğrenilmiş sayılır.
 - "Cümledeki diğer yeni kelimeleri biliyorum" düğmesi, o cümlede kalan yeni kelimeleri tek seferde biliyorum olarak işaretler.
 - **Kelime Defteri**'ni eklenti penceresindeki düğmeden açabilirsin: bilmediklerim / bildiklerim sekmeleri, arama, dizi/filme göre süzme, not ekleme, CSV (Anki'ye uygun) ve JSON dışa aktarma, JSON içe aktarma. Tarayıcında o dil için ses varsa her kelimenin yanında küçük bir **dinle** düğmesi görünür.
 
-### Çalış: oyunlar ve aralıklı tekrar
+### Çalış: oyunlar, öğrenme puanı ve aralıklı tekrar
 
 **Çalış** sayfası, bilmediklerim listendeki kelimeleri kısa turlarla sorar. Çevirisi kayıtlı olmayan kelimeler oyunlara alınmaz.
 
-- **Ana ekran:** bugün tekrar zamanı gelen kelime sayısı, bilmediğin kelime sayısı, bugün çalıştığın kelime sayısı ve doğru oranı, kaç gündür art arda çalıştığın (seri) ve kelimelerin kutulara dağılımı.
-- **Tur ayarları:** kaynak (tüm kelimeler ya da tek bir dizi/film), "yalnızca zamanı gelenler" ve tur uzunluğu (5 / 10 / 20 kelime).
-- **Karışık tur** oyunları sırayla karıştırır; istersen tek bir oyunu da seçebilirsin.
+**Öğrenme puanı:** her kelimenin 0–100 arası bir puanı vardır.
 
-| Oyun | Nasıl oynanır | Tuşlar |
-|---|---|---|
-| **Kartlar** | Kelimeyi gör, anlamını hatırla, kartı çevir, kendini değerlendir | Space, `1` Bilemedim, `2` Biliyordum |
-| **Eşleştirme** | Karışık duran kelimeleri çevirileriyle eşleştir; süre ve hata sayılır | kelimeler `1`–`6`, çeviriler `A`–`F` |
-| **Çoktan seçmeli** | Dört seçenekten doğrusunu seç; bazen kelime, bazen çeviri sorulur | `1`–`4` |
-| **Yazma** | Çevirisi (ve varsa kelimesi gizlenmiş cümlesi) gösterilen kelimeyi yaz | Enter, `?` ipucu |
-| **Boşluk doldurma** | Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç | `1`–`4` |
-| **Dinleme** | Kelimeyi dinle ve yaz | Enter, `↑` yeniden dinle, `↓` yavaş dinle |
+- Oyunda doğru cevap puanı artırır (oyuna göre +6 … +15; aşağıdaki tablo), yanlış cevap 10 puan düşürür (0'ın altına inmez). İpucuyla bilinen kelime puan kazanmaz.
+- Bir kelime bir günde en çok 40 puan kazanır ("bugünlük doldu"); yani bir kelimeyi öğrenmek en az üç ayrı gün sürer.
+- Puanı 100'e ulaşan kelime **kendiliğinden** Bildiklerim'e geçer. Kelime Defteri'nde bir kelimeyi elle "biliyorum" yapmanın yolu yoktur.
+- Yanlış olduğunu düşündüğün kelimeyi Bildiklerim'deki **Bilmediklerime geri al** ile geri alabilirsin; kelime 40 puandan ve ilk kutudan devam eder.
+- Kelime Defteri'nde her bilmediğin kelimenin yanında puan çubuğu ve **Çalış** bağlantısı durur; "Öğrenmeye en yakın" ve "En zorlanılan" sıralamaları vardır.
 
-Her oyun fareyle/dokunarak da oynanır; Esc turu bitirir. Ayrıntılar:
+**Ana ekran:** günün hedefi (10 / 20 / 40 doğru cevap; halka ve seri), bugün tekrar zamanı gelen kelime sayısı, puan ve kutu dağılımı, öğrenmeye en yakın kelimeler. **Tur ayarları:** kaynak (tüm kelimeler ya da tek bir dizi/film), "yalnızca zamanı gelenler" ve tur uzunluğu (5 / 10 / 20 kelime). **Karışık tur** her kelimeye puanına uygun oyunu getirir: yeni kelimeye tanıma oyunları, ilerlemiş kelimeye yazma, harf ve cümle oyunları.
 
-- Yazmada büyük/küçük harf ve baştaki-sondaki boşluk önemsizdir. Yalnızca aksan ya da özel harf farkı varsa (örneğin `uber` / `über`) yanıt "neredeyse doğru" sayılır ve doğru yazım gösterilir. Yanlışta doğru yazım harf harf farkla gösterilir. İpucu kullanırsan kelime yanlış sayılır ve yeniden sorulur.
+| Grup | Oyun | Puan | Nasıl oynanır | Tuşlar |
+|---|---|---|---|---|
+| Tanıma | **Kartlar** | +6 | Kelimeyi gör, anlamını hatırla, kartı çevir, kendini değerlendir | Space, `1` Bilemedim, `2` Biliyordum |
+| Tanıma | **Çoktan seçmeli** | +10 | Dört seçenekten doğrusunu seç; bazen kelime, bazen çeviri sorulur | `1`–`4` |
+| Tanıma | **Eşleştirme** | +8 | Karışık duran kelimeleri çevirileriyle eşleştir; süre ve hata sayılır | kelimeler `1`–`6`, çeviriler `A`–`F` |
+| Tanıma | **Hafıza** | +8 | Kapalı kartları ikişer ikişer açıp kelimeyi çevirisiyle eşleştir; bir kartı ikiden fazla kez açıp eşini bulamazsan kelime yanlış sayılır | kartın harfi (`Q W E R` / `A S D F` / `Z X C V`) ya da ok tuşları + Enter |
+| Tanıma | **Hızlı tur** | +6 | Kelime ve bir çeviri gösterilir: eşleşme doğru mu? 60 saniyelik ya da süresiz | `→` Evet, `←` Hayır |
+| Hatırlama | **Yazma** | +15 | Çevirisi (ve varsa kelimesi gizlenmiş cümlesi) gösterilen kelimeyi yaz | Enter, `?` ipucu |
+| Hatırlama | **Harf karıştırma** | +12 | Karışık harfleri sırayla seçerek kelimeyi kur; üç yanlış harften sonra yanlış sayılır | harf tuşları |
+| Hatırlama | **Harf tahmini** | +12 | Çevirisi verilen kelimeyi harf harf tahmin et; altı yanlış tahmin hakkı | harf tuşları |
+| Bağlam | **Boşluk doldurma** | +12 | Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç | `1`–`4` |
+| Bağlam | **Cümle kurma** | +12 | Kaydettiğin cümlenin karışık sözcüklerini sıraya diz; ilk denemede yanlışsa bir düzeltme hakkı (puansız) | `1`–`9` sözcük, Backspace geri al, Alt+`←`/`→` kaydır, Enter denetle |
+| Dinleme | **Dinleme (yaz)** | +14 | Kelimeyi dinle ve yaz | Enter, `↑` yeniden dinle, `↓` yavaş dinle |
+| Dinleme | **Dinle ve seç** | +10 | Kelimeyi dinle, dört seçenekten anlamını seç | `1`–`4`, `↑` yeniden, `↓` yavaş |
+
+Her oyun fareyle/dokunarak da oynanır (harfler ve sözcükler ekranda düğme olarak durur; cümle kurmada sürükle-bırak da vardır); Esc turu bitirir. Ayrıntılar:
+
+- Yazmada büyük/küçük harf ve baştaki-sondaki boşluk önemsizdir. Yalnızca aksan ya da özel harf farkı varsa (örneğin `uber` / `über`) yanıt "neredeyse doğru" sayılır ve doğru yazım gösterilir. Yanlışta doğru yazım harf harf farkla gösterilir. İpucu kullanıp doğru yazarsan kelime puan kazanmaz ve yeniden sorulur.
 - Seçeneklerdeki çeldiriciler kendi kelimelerinden seçilir; aynı çeviriye sahip iki kelime aynı soruda seçenek olmaz.
-- Eşleştirme ve seçenekli oyunlar için çevirisi farklı en az 4 kelime, boşluk doldurma için cümlesiyle kaydedilmiş kelime gerekir. Dinleme, tarayıcının yerleşik seslerini kullanır; öğrendiğin dil için ses yüklü değilse oyun kapalı görünür ve nedeni yazar.
-- **Tur sonu:** doğru/yanlış özeti, zorlandığın kelimelerin listesi ve "Yanlışları tekrar çalış".
+- Seçenekli oyunlar için çevirisi farklı en az 4 kelime, eşleştirme / hafıza / hızlı tur için en az 4 kelime, boşluk doldurma için cümlesiyle kaydedilmiş kelime, cümle kurma için 4–12 sözcüklü cümle gerekir. Harf karıştırmaya 3–20 harfli kelimeler girer. Dinleme oyunları tarayıcının yerleşik seslerini kullanır; öğrendiğin dil için ses yüklü değilse kapalı görünür ve nedeni yazar.
+- Hızlı turda süre ilk cevabınla başlar; süre bitince yetişmeyen kelimeler sayılmaz.
+- **Cevap geri bildirimi** kelimenin yeni puanını ve değişimi gösterir. **Tur sonu:** doğru/yanlış özeti, kazanılan puan, günün hedefi, o turda öğrenilen kelimeler, zorlandığın kelimeler ve "Yanlışları tekrar çalış".
 
-**Aralıklı tekrar:** her kelime 0–5 arası bir kutudadır. Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur (kutuya göre 1, 2, 4, 8, 16 gün sonra); yanlışta ilk kutuya döner ve aynı gün yeniden gelir. Turlara önce zamanı gelen ve en düşük kutudaki kelimeler alınır. Oyunlar bir kelimeyi kendiliğinden "biliyorum" yapmaz; son kutuya ulaşan kelimeler için tur sonunda "Artık biliyorum" önerilir. Bir kelimeyi defterde yeniden "bilmiyorum" yaparsan ilk kutudan başlar.
+**Aralıklı tekrar:** puandan ayrı olarak her kelime 0–5 arası bir kutudadır; kutu kelimenin ne zaman yeniden sorulacağını belirler. Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur (kutuya göre 1, 2, 4, 8, 16 gün sonra); yanlışta ilk kutuya döner ve aynı gün yeniden gelir. Turlara önce zamanı gelen ve en düşük kutudaki kelimeler alınır.
 
 ### Cihaz içi AI (isteğe bağlı)
 
@@ -98,7 +111,9 @@ Eklenti, Chrome'un **yerleşik, bilgisayarında çalışan** AI modellerini kull
 - **Kelime yardımcısı (Gemini Nano):** Kelime kartında, kelimenin o cümledeki anlamını kısaca açıklar ve iki örnek cümle üretir.
 - **Cihaz içi çeviri:** Cümle çevirisini Google yerine bilgisayarında yapar. Dil paketi hazır değilse ya da çeviri gecikirse (yaklaşık 1,5 saniye) eklenti kendiliğinden Google çevirisine döner.
 
-Kurmak için **Cihaz içi AI** sayfasını aç (eklenti penceresindeki Cihaz içi AI sekmesinden "AI'yi kur ve optimize et" ya da sayfalardaki gezinmeden). Bu sayfa cihazının uygunluğunu denetler, modeli ve dil paketini indirir, hızını ölçer ve ayarları buna göre seçer. İndirme eklenti penceresinden değil, yalnızca bu sayfadan ve senin tıklamanla başlar; bitene kadar sayfayı açık tut.
+Kurmak için **Cihaz içi AI** sayfasını aç (eklenti penceresindeki Cihaz içi AI sekmesinden "AI'yi kur ve optimize et" ya da sayfalardaki gezinmeden). Bu sayfa cihazının uygunluğunu denetler, modeli ve dil paketini indirir, hızını ölçer ve ayarları buna göre seçer. İndirme eklenti penceresinden değil, yalnızca bu sayfadan ve senin tıklamanla başlar. Başlattıktan sonra sayfayı kapatabilir ya da başka sekmelere geçebilirsin: indirme, hız testi ve ayar seçimi arka planda tamamlanır; bitince eklenti simgesinde küçük bir işaret (✓, sorun varsa !) görünür ve sonuç eklenti penceresinde yazar. Kurulum 2 saat içinde bitmezse durur ve yeniden başlatman istenir.
+
+**AI'yi kaldırmak:** Aynı sayfadaki "AI'yi kaldır" düğmesi, Altyazı Koçu'nun cihaz içi AI kullanımını tek tıkla durdurur: AI açıklamasını kapatır, çeviriyi Google'a alır, açık model oturumlarını kapatır, süren kurulumu iptal eder ve AI yanıtlarının önbelleğini siler. Model dosyasının kendisi Chrome'a aittir; Chrome eklentilere onu silme imkânı vermez. Diskten silmek için sayfadaki "Chrome'da model dosyasını sil" düğmesi Chrome ayarlarını (`chrome://settings/ai`, "Yapay zeka yenilikleri") açar; oradaki "Cihaz üzerinde yapay zeka" anahtarını kapattığında Chrome model dosyalarını siler (bu anahtar Chrome'un tamamını etkiler; adı ve yeri Chrome sürümüne göre değişebilir). Bir şey yapmasan da Chrome modeli 30 gün (Chrome 160'tan itibaren 45 gün) kullanılmadığında ya da boş disk alanı 10 GB'ın altına düştüğünde kendisi siler.
 
 Gereksinimler (Chrome'un belgelerine göre; zamanla değişebilir):
 
@@ -136,6 +151,18 @@ Bir kelimeye bir kez bakıldıysa sonucu (çeviri, tanım, örnekler ve AI açı
 - Seslendirme (dinle düğmeleri, Dinleme oyunu) tarayıcının ve işletim sisteminin yerleşik seslerini kullanır.
 - Eklenti altyazıyı bulabilmek için tüm sitelerde çalışma izni ister.
 - Geliştiriciler için: çeviri sağlayıcısı `src/background/service-worker.js` içindeki `translateText()` fonksiyonunun arkasındadır; başka bir servise geçmek için orayı değiştirmek yeterlidir.
+
+## Hesap ve eşitleme
+
+Bu bölüm isteğe bağlıdır ve **varsayılan olarak kapalıdır**: `src/shared/cloud-config.js` boş olduğu sürece eklenti hiçbir sunucuya bağlanmaz, hesap istemez ve yukarıdaki gizlilik maddeleri aynen geçerlidir.
+
+Kendi [Supabase](https://supabase.com) projeni bağlarsan (adım adım: [`docs/SUPABASE-KURULUM.md`](docs/SUPABASE-KURULUM.md)):
+
+- **Hesap** sayfasından e-posta ve şifreyle hesap açar ya da giriş yaparsın. Giriş yapılmadan kelime kaydedilemez; altyazı ve çeviri çalışmaya devam eder.
+- Kelime defterin (puanlar ve tekrar bilgileri dahil), çalışma istatistiklerin ve cihaza özel olmayan ayarların Supabase projendeki hesabına yazılır ve giriş yaptığın diğer cihazlara iner. Tema, altyazı konumu, AI ve site kapatma tercihleri cihazda kalır.
+- Önce yerele yazılır, sonra eşitlenir: internet yokken çalışmaya devam edersin, değişiklikler bağlantı gelince gönderilir. Aynı kelime iki cihazda değiştiyse en son değiştirilen kazanır; silinen kelime diğer cihazlarda da silinir.
+- Çıkış yaparken bu cihazdaki kelimeleri tutmayı ya da silmeyi seçersin. **Hesabı sil** sunucudaki tüm verini kalıcı olarak siler.
+- Şifren hiçbir yere kaydedilmez; oturum belirteci yalnızca bu tarayıcıda tutulur. Yapılandırmaya yalnızca projenin **genel (publishable / anon)** anahtarı yazılır; `service_role` / secret anahtarı **asla** eklentiye konmaz.
 
 ## Sorun giderme
 

@@ -1,66 +1,37 @@
 (() => {
   "use strict";
 
-  const ENGLISH_NAMES = { en: "English", ja: "Japanese", es: "Spanish", de: "German", fr: "French" };
-
   // Chrome belgelerine göre Prompt API'nin kabul ettiği diller (prompt-api sayfası).
   const PROMPT_LANGS = ["en", "ja", "es", "de", "fr"];
 
-  // Sözleşme 0.13 eşikleri.
+  // Sözleşme 0.13 eşikleri (ayarları worker yazar; burada yalnızca açıklama metninde kullanılır).
   const TRANSLATOR_WARM_MAX = 400;
-  const PROMPT_WARM_MAX = 6000;
-  const PROMPT_TIMEOUT = 30000;
+  const PROMPT_TIMEOUT_S = 30;
 
-  const SENTENCES = {
-    en: ["I have never seen anything like this before.", "Can you tell me where she went?"],
-    de: ["So etwas habe ich noch nie gesehen.", "Kannst du mir sagen, wohin sie gegangen ist?"],
-    fr: ["Je n'ai jamais rien vu de pareil.", "Tu peux me dire où elle est allée ?"],
-    es: ["Nunca había visto nada igual.", "¿Puedes decirme adónde fue ella?"],
-    it: ["Non ho mai visto niente del genere.", "Puoi dirmi dove è andata?"],
-    pt: ["Nunca vi nada assim antes.", "Você pode me dizer para onde ela foi?"],
-    ru: ["Я никогда не видел ничего подобного.", "Ты можешь сказать, куда она ушла?"],
-    ar: ["لم أرَ شيئًا كهذا من قبل.", "هل يمكنك أن تخبرني أين ذهبت؟"],
-    ja: ["こんなものは今まで見たことがありません。", "彼女がどこへ行ったか教えてくれますか。"],
-    ko: ["이런 것은 본 적이 없어요.", "그녀가 어디로 갔는지 말해 줄 수 있어요?"],
-    "zh-CN": ["我从来没有见过这样的东西。", "你能告诉我她去哪儿了吗？"],
-    nl: ["Ik heb nog nooit zoiets gezien.", "Kun je me vertellen waar ze heen is gegaan?"],
-    pl: ["Nigdy czegoś takiego nie widziałem.", "Możesz mi powiedzieć, dokąd poszła?"],
-    az: ["Mən heç vaxt belə bir şey görməmişəm.", "Onun hara getdiyini deyə bilərsən?"],
-    tr: ["Daha önce hiç böyle bir şey görmemiştim.", "Onun nereye gittiğini söyleyebilir misin?"]
-  };
-  const WORDS = {
-    en: [["stubborn", "He is too stubborn to listen."], ["borrow", "Can I borrow your pen?"]],
-    de: [["stur", "Er ist zu stur, um zuzuhören."], ["leihen", "Kann ich mir deinen Stift leihen?"]],
-    fr: [["têtu", "Il est trop têtu pour écouter."], ["emprunter", "Je peux emprunter ton stylo ?"]],
-    es: [["terco", "Es demasiado terco para escuchar."], ["prestar", "¿Me puedes prestar tu bolígrafo?"]],
-    ja: [["頑固", "彼は頑固で人の話を聞かない。"], ["借りる", "ペンを借りてもいいですか。"]]
-  };
-
-  // 0.10'daki aiWord isteğiyle aynı biçim: kaynak dilde kısa JSON (anlam + 2 örnek).
-  const RESPONSE_SCHEMA = {
-    type: "object",
-    properties: {
-      meaning: { type: "string" },
-      examples: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 2 }
-    },
-    required: ["meaning", "examples"],
-    additionalProperties: false
-  };
+  const SETUP_IDLE = { state: "idle", step: "", translatorProgress: null, modelProgress: null, startedAt: 0, finishedAt: 0, message: "" };
 
   const $ = (id) => document.getElementById(id);
   const runBtn = $("run");
 
   let settings = { ...AK.DEFAULT_SETTINGS };
-  let busy = false;
+  // Arka plandaki kurulumun durumu (chrome.storage.local "aiSetup"; yalnızca worker yazar).
+  let setup = { ...SETUP_IDLE };
+  let lastBench = null;
   // state: checking | absent | unavailable | lang | same | downloadable | downloading | available
-  const tr = { state: "checking", instance: null };
-  const lm = { state: "checking", base: null, options: undefined };
-  let result = null;
+  const tr = { state: "checking" };
+  const lm = { state: "checking", options: undefined };
+  // Bu sekmenin başlattığı indirmelerin kendi ilerlemesi ve hatası (sekme açıkken daha ayrıntılı).
+  const local = { pack: { frac: null, size: "", error: "" }, model: { frac: null, size: "", error: "" } };
+  let starting = false;
 
   /* ---------- yardımcılar ---------- */
 
   const { langName, deviceLang, mergeSettings, el } = AK;
   const installable = (s) => s === "downloadable" || s === "downloading" || s === "available";
+  const pending = (s) => s === "downloadable" || s === "downloading";
+  const running = () => setup.state === "running";
+  const finished = () => (setup.state === "done" || setup.state === "failed") && setup.result && typeof setup.result === "object";
+  const sameLangs = (o) => o && o.learnLang === settings.learnLang && o.targetLang === settings.targetLang;
 
   function fmtMs(ms) {
     if (ms == null || !Number.isFinite(ms)) return "";
@@ -80,7 +51,7 @@
     li.dataset.state = state;
     li.querySelector(".step-status").textContent = status ?? "";
     const retry = li.querySelector(".btn-retry");
-    if (retry) retry.hidden = state !== "error";
+    if (retry) retry.hidden = state !== "error" || running();
     if (state !== "running") setProgress(id, null);
   }
 
@@ -88,11 +59,13 @@
     $("step-" + id).querySelector(".step-body").replaceChildren(...nodes.filter(Boolean));
   }
 
+  // value: null (gizli) | "busy" (belirsiz) | 0–1
   function setProgress(id, value) {
     const bar = $("step-" + id).querySelector("progress");
     if (!bar) return;
     bar.hidden = value == null;
-    if (value != null) bar.value = value;
+    if (value === "busy") bar.removeAttribute("value");
+    else if (value != null) bar.value = value;
   }
 
   function line(label, value, className) {
@@ -149,6 +122,7 @@
 
   function describeState(s) {
     switch (s) {
+      case "checking": return "denetleniyor";
       case "available": return "kurulu";
       case "downloadable": return "indirilecek";
       case "downloading": return "indirme sürüyor";
@@ -159,7 +133,7 @@
     }
   }
 
-  function renderCheck(bodyOnly) {
+  function renderCheck() {
     const nodes = [
       line(`Cihaz içi çeviri (${langName(settings.learnLang)} → ${langName(settings.targetLang)}):`, describeState(tr.state)),
       line("Kelime yardımcısı (Gemini Nano):", describeState(lm.state))
@@ -180,42 +154,185 @@
         "Windows 10 ya da 11, macOS 13 ve üstü, Linux ya da Chromebook Plus",
         "Chrome profilinin bulunduğu diskte en az 22 GB boş alan",
         "4 GB'tan fazla ekran belleği olan bir ekran kartı ya da en az 16 GB RAM ve 4 çekirdekli işlemci",
-        "İlk indirme için kotasız internet bağlantısı"
+        "İlk indirme için kotasız internet bağlantısı",
+        "Chrome ayarlarında “Cihaz üzerinde yapay zeka” anahtarının açık olması"
       ]) ul.append(el("li", "", t));
       nodes.push(ul);
     }
     setBody("check", ...nodes);
 
+    if (tr.state === "checking" || lm.state === "checking") return setStep("check", "running", "Denetleniyor");
     const usable = [tr.state, lm.state].filter(installable).length;
     setStep("check", usable ? "done" : "error", usable === 2 ? "Uygun" : usable === 1 ? "Kısmen uygun" : "Uygun değil");
-
-    if (bodyOnly) return;
-    renderInstallStep("pack", tr.state, "Dil paketi");
-    renderInstallStep("model", lm.state, "Model");
   }
 
-  function renderInstallStep(id, state, noun) {
-    if (state === "available") {
-      setStep(id, "done", "Kurulu");
+  /* ---------- 2 ve 3. indirme ---------- */
+
+  function downloadError(err) {
+    const name = err?.name ? ` (${err.name})` : "";
+    return err?.name === "NotAllowedError"
+      ? "Chrome indirmeyi başlatmadı; indirme yalnızca düğmeye basıldığında başlayabilir. “Yeniden dene”ye bas."
+      : `İndirme tamamlanamadı${name}. İnternet bağlantını ve boş disk alanını denetleyip yeniden dene.`;
+  }
+
+  // id: "pack" | "model". Doğruluk kaynağı aiSetup'tır; bu sekmenin kendi ilerlemesi varsa yüzde ondan gelir.
+  function renderInstallStep(id, pageState, noun) {
+    const mine = local[id];
+    const key = id === "pack" ? "translator" : "model";
+    const bgState = setup[key];
+    const bgProgress = setup[id === "pack" ? "translatorProgress" : "modelProgress"];
+
+    if (running()) {
+      const state = bgState && bgState !== "checking" ? bgState : pageState;
+      if (mine.error && state !== "available" && state !== "downloading") {
+        setStep(id, "error", "Başarısız");
+        return setBody(id, el("p", "err", mine.error));
+      }
+      if (state === "available") {
+        setStep(id, "done", "Kurulu");
+        return setBody(id);
+      }
+      if (pending(state) || state === "checking") {
+        const frac = Math.max(mine.frac ?? -1, Number.isFinite(bgProgress) ? bgProgress : -1);
+        if (frac >= 0) {
+          setStep(id, "running", `İndiriliyor %${Math.round(frac * 100)}${mine.size}`);
+          setProgress(id, frac);
+        } else {
+          setStep(id, "running", state === "checking" ? "Denetleniyor" : "İndiriliyor");
+          setProgress(id, "busy");
+        }
+        return setBody(id, id === "model" ? el("p", "", "Model birkaç GB olabilir; bağlantı hızına göre dakikalar sürebilir. Bu sekmeyi kapatsan da indirme sürer.") : null);
+      }
+      setStep(id, "skip", "Atlanıyor");
+      return setBody(id, el("p", "", `${noun} bu kurulumda yok: ${describeState(state)}.`));
+    }
+
+    if (pageState === "available") {
+      setStep(id, "done", "Chrome'da kurulu");
       setBody(id);
-    } else if (installable(state)) {
-      setStep(id, "idle", state === "downloading" ? "İndirme sürüyor" : "İndirilecek");
+    } else if (pageState === "checking") {
+      setStep(id, "idle", "");
       setBody(id);
+    } else if (installable(pageState)) {
+      const stalled = setup.state === "failed" && (bgState === "stalled" || bgState === "downloading" || bgState === "downloadable");
+      if (mine.error || stalled) {
+        setStep(id, "error", "Tamamlanmadı");
+        setBody(id, el("p", "err", mine.error || "İndirme tamamlanmadı. İnternet bağlantını ve boş disk alanını denetleyip yeniden dene."));
+      } else {
+        setStep(id, "idle", pageState === "downloading" ? "İndirme sürüyor" : "İndirilecek");
+        setBody(id);
+      }
     } else {
       setStep(id, "skip", "Atlanıyor");
-      setBody(id, el("p", "", `${noun} bu kurulumda yok: ${describeState(state)}.`));
+      setBody(id, el("p", "", `${noun} bu kurulumda yok: ${describeState(pageState)}.`));
     }
   }
 
-  function renderRunButton() {
-    const any = installable(tr.state) || installable(lm.state);
-    const allReady = [tr.state, lm.state].filter(installable).every((s) => s === "available");
-    runBtn.disabled = busy || !any;
-    runBtn.textContent = busy ? "Kurulum sürüyor" : any && allReady ? "Hız testini yeniden çalıştır" : "Kur ve optimize et";
-    $("run-note").textContent = any
-      ? "İndirme bitene kadar bu sekmeyi açık tut. Sekme kapanırsa indirme Chrome'da sürebilir, ama hız testi ve otomatik ayar yapılmaz."
-      : "Bu bilgisayarda kurulabilecek bir cihaz içi model yok. Altyazı Koçu, Google çevirisiyle eskisi gibi çalışır.";
+  /* ---------- 4. hız testi ---------- */
+
+  const BENCH_ERRORS = {
+    translator: { error: "Çeviri denemesi başarısız oldu." },
+    prompt: {
+      timeout: `Model ${PROMPT_TIMEOUT_S} saniye içinde yanıt vermedi.`,
+      "bad-answer": "Model beklenen biçimde yanıt vermedi.",
+      error: "Model isteği başarısız oldu."
+    }
+  };
+
+  function renderBench() {
+    if (running()) {
+      if (setup.step === "bench") {
+        setStep("bench", "running", "Ölçülüyor");
+        setBody("bench", el("p", "", "Gerçek birer istek gönderiliyor; model ilk kez yüklenirken bu adım bir dakikaya yakın sürebilir."));
+      } else {
+        setStep("bench", "idle", "");
+        setBody("bench", el("p", "", "İndirme bitince arka planda kendiliğinden yapılır."));
+      }
+      return;
+    }
+    if (finished() && sameLangs(setup)) {
+      const r = setup.result;
+      const dl = el("dl", "facts");
+      const fact = (label, value, hint) => {
+        dl.append(el("dt", "", label));
+        const dd = el("dd", "", value + " ");
+        if (hint) dd.append(el("small", "", hint));
+        dl.append(dd);
+      };
+      if (r.translatorMs != null) fact("Cümle çevirisi", fmtMs(r.translatorMs), r.translatorColdMs != null ? `ilk istek ${fmtMs(r.translatorColdMs)}` : "");
+      if (r.promptColdMs != null) fact("Kelime açıklaması, ilk istek", fmtMs(r.promptColdMs), "model belleğe yüklenirken");
+      if (r.promptWarmMs != null) fact("Kelime açıklaması, sonraki istek", fmtMs(r.promptWarmMs), "");
+      const nodes = [dl.children.length ? dl : null];
+      if (r.translatorError) nodes.push(el("p", "err", BENCH_ERRORS.translator.error));
+      if (r.promptError) nodes.push(el("p", "err", BENCH_ERRORS.prompt[r.promptError] ?? BENCH_ERRORS.prompt.error));
+      if (!dl.children.length && !r.translatorError && !r.promptError) {
+        setStep("bench", "skip", "Atlanıyor");
+        return setBody("bench", el("p", "", "Ölçülecek kurulu bir model yok."));
+      }
+      setBody("bench", ...nodes);
+      const failed = Boolean(r.translatorError || r.promptError);
+      return setStep("bench", failed ? "error" : "done", failed ? "Eksik ölçüm" : "Ölçüldü");
+    }
+    setStep("bench", "idle", "");
+    const b = lastBench;
+    const parts = [];
+    if (b && typeof b === "object" && sameLangs(b)) {
+      if (fmtMs(b.translatorMs)) parts.push(`çeviri ${fmtMs(b.translatorMs)}`);
+      if (fmtMs(b.promptWarmMs)) parts.push(`kelime açıklaması ${fmtMs(b.promptWarmMs)}`);
+    }
+    if (!parts.length) return setBody("bench");
+    const when = Number.isFinite(b.at)
+      ? new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" }).format(b.at)
+      : "";
+    setBody("bench", el("p", "", `Son ölçüm${when ? ` (${when})` : ""}: ${parts.join(", ")}.`));
   }
+
+  /* ---------- 5. otomatik ayar ---------- */
+
+  function renderTune() {
+    const manual = $("manual-ai");
+    if (!finished() || !sameLangs(setup)) {
+      setStep("tune", "idle", "");
+      setBody("tune", running() ? el("p", "", "Ölçüm bitince ayarlar kendiliğinden seçilir.") : null);
+      manual.hidden = true;
+      delete manual.dataset.shown;
+      return;
+    }
+    const r = setup.result;
+    const nodes = [];
+    if (r.engine === "device") {
+      nodes.push(line("Çeviri motoru:", "Cihaz içi", "ok"));
+      nodes.push(el("p", "", `Cümle çevirisi ${fmtMs(r.translatorMs)} sürdü; altyazılar internet beklemeden çevrilecek.`));
+    } else {
+      nodes.push(line("Çeviri motoru:", "Google", "ok"));
+      nodes.push(el("p", "", r.translator !== "available"
+        ? "Cihaz içi çeviri paketi kurulu değil."
+        : r.translatorMs == null
+          ? "Cihaz içi çeviri ölçülemedi."
+          : `Cihaz içi çeviri ${fmtMs(r.translatorMs)} sürdü; ${TRANSLATOR_WARM_MAX} ms sınırının üstünde olduğu için altyazıyı geciktirirdi.`));
+    }
+    if (r.aiEnabled) {
+      nodes.push(line("Kelime kartında AI açıklaması:", "Açık", "ok"));
+      nodes.push(el("p", "", `Model ${fmtMs(r.promptWarmMs)} içinde yanıt verdi. Yalnızca bir kelime kartı açtığında çalışır.`));
+    } else {
+      nodes.push(line("Kelime kartında AI açıklaması:", "Kapalı", "ok"));
+      nodes.push(el("p", "", r.model !== "available"
+        ? "Kelime yardımcısı modeli kurulu değil."
+        : r.promptWarmMs == null
+          ? "Modelin hızı ölçülemedi."
+          : `Bu cihazda AI yanıtları yavaş (${fmtMs(r.promptWarmMs)}); istersen yine de açabilirsin.`));
+    }
+    setBody("tune", ...nodes);
+    setStep("tune", "done", "Ayarlandı");
+
+    // Elle açma yalnızca model kuruluyken ve otomatik ayar kapalı bıraktığında anlamlı.
+    const show = r.model === "available" && lm.state === "available" && (!r.aiEnabled || manual.dataset.shown === "1");
+    manual.hidden = !show;
+    if (show) manual.dataset.shown = "1";
+    $("aiEnabled").checked = Boolean(settings.aiEnabled);
+  }
+
+  /* ---------- üst bölüm ---------- */
 
   function renderPair() {
     const p = $("pair");
@@ -227,19 +344,51 @@
     p.append(hint);
   }
 
-  async function refresh() {
-    renderPair();
-    setStep("check", "running", "Denetleniyor");
-    await readAvailability();
-    renderCheck();
-    if (!result) {
-      setStep("bench", "idle", "");
-      setStep("tune", "idle", "");
+  function renderTop() {
+    const checking = tr.state === "checking" || lm.state === "checking";
+    const any = installable(tr.state) || installable(lm.state);
+    const allReady = [tr.state, lm.state].filter(installable).every((s) => s === "available");
+    const busy = running() || starting;
+    runBtn.disabled = busy || checking || !any;
+    // Dosyalar Chrome'da kurulu olsa da eklenti onları kullanmıyor olabilir ("AI'yi kaldır"dan sonra).
+    const inUse = settings.aiEnabled || settings.translationEngine === "device";
+    const dormant = any && allReady && !inUse && !checking;
+    runBtn.textContent = busy ? "Kurulum sürüyor" : dormant ? "Etkinleştir ve optimize et" : any && allReady ? "Hız testini yeniden çalıştır" : "Kur ve optimize et";
+    $("run-note").textContent = busy
+      ? "Kurulum arka planda sürüyor. Bu sekmeyi kapatabilir, başka sayfalara geçebilirsin; bitince eklenti simgesinde bir işaret görünür."
+      : dormant
+        ? "Altyazı Koçu şu an cihaz içi AI'yi kullanmıyor. Dosyalar Chrome'da kurulu olduğu için etkinleştirmek yeniden indirme gerektirmez; yalnızca hız ölçülür ve ayarlar seçilir."
+      : any || checking
+        ? "Başlattıktan sonra bu sekmeyi kapatabilir, başka sayfalara geçebilirsin. İndirme, hız testi ve ayarlar arka planda tamamlanır."
+        : "Bu bilgisayarda kurulabilecek bir cihaz içi model yok. Altyazı Koçu, Google çevirisiyle eskisi gibi çalışır.";
+
+    const box = $("setup-result");
+    const show = (setup.state === "done" || setup.state === "failed") && typeof setup.message === "string" && setup.message;
+    box.hidden = !show;
+    if (show) {
+      box.className = "note setup-result " + (setup.state === "done" ? "note-info" : "note-danger");
+      const span = el("span");
+      span.append(el("strong", "", setup.state === "done" ? "Kurulum tamamlandı. " : "Kurulum tamamlanamadı. "), setup.message);
+      box.replaceChildren(span);
     }
-    renderRunButton();
   }
 
-  /* ---------- 2 ve 3. indirme ---------- */
+  function render() {
+    renderPair();
+    renderCheck();
+    renderInstallStep("pack", tr.state, "Dil paketi");
+    renderInstallStep("model", lm.state, "Model");
+    renderBench();
+    renderTune();
+    renderTop();
+  }
+
+  async function refresh() {
+    await readAvailability();
+    render();
+  }
+
+  /* ---------- kurulumu başlatma ---------- */
 
   function makeMonitor(id) {
     return (m) => {
@@ -249,283 +398,130 @@
         if (!Number.isFinite(loaded)) return;
         // Belgelerde e.loaded 0–1 arası kesir; bayt gelirse (total > 1) orana çevrilir.
         const bytes = Number.isFinite(total) && total > 1;
-        const frac = Math.min(1, Math.max(0, bytes ? loaded / total : loaded));
-        setProgress(id, frac);
-        const size = bytes ? ` (${Math.round(loaded / 1048576)} / ${Math.round(total / 1048576)} MB)` : "";
-        setStep(id, "running", `İndiriliyor %${Math.round(frac * 100)}${size}`);
-        setProgress(id, frac);
+        local[id].frac = Math.min(1, Math.max(0, bytes ? loaded / total : loaded));
+        local[id].size = bytes ? ` (${Math.round(loaded / 1048576)} / ${Math.round(total / 1048576)} MB)` : "";
+        renderInstallStep(id, id === "pack" ? tr.state : lm.state, id === "pack" ? "Dil paketi" : "Model");
       });
     };
   }
 
-  function downloadError(err) {
-    const name = err?.name ? ` (${err.name})` : "";
-    return err?.name === "NotAllowedError"
-      ? "Chrome indirmeyi başlatmadı; indirme yalnızca düğmeye basıldığında başlayabilir. “Yeniden dene”ye bas."
-      : `İndirme tamamlanamadı${name}. İnternet bağlantını ve boş disk alanını denetleyip yeniden dene.`;
+  // İndirme kullanıcı hareketi ister: create() tıklamayla aynı anda, hiçbir await'ten önce çağrılır.
+  // Bu sekme yalnızca indirmeyi başlatır ve (açık kaldıkça) yüzdeyi gösterir; bekleme, hız testi
+  // ve ayar yazımı arka plandadır. Oluşan nesne hemen yok edilir.
+  function beginDownload(id, create, started) {
+    const mine = local[id];
+    mine.frac = null;
+    mine.size = "";
+    mine.error = "";
+    let created;
+    try {
+      created = Promise.resolve(create(makeMonitor(id)));
+    } catch (err) {
+      created = Promise.reject(err);
+    }
+    created.then(
+      (instance) => {
+        try { instance?.destroy?.(); } catch { /* yok say */ }
+        mine.frac = null;
+        mine.size = "";
+        refresh();
+      },
+      (err) => {
+        mine.frac = null;
+        mine.size = "";
+        mine.error = downloadError(err);
+        render();
+        // Arka plandaki iş bu parçayı boşuna beklemesin (kurulum kaydı yazıldıktan sonra bildirilir).
+        started.then(() => chrome.runtime.sendMessage({ type: "aiSetupDownloadFailed", part: id === "pack" ? "translator" : "model" })).catch(() => {});
+      }
+    );
   }
 
-  // create() çağrıları tıklamayla aynı anda yapılmalı: bu işlevlerde ilk await'ten önce create() gelir.
-  async function startPack() {
-    if (!installable(tr.state)) return;
-    const wasReady = tr.state === "available";
-    let pending;
-    try {
-      pending = self.Translator.create({
+  async function start() {
+    if (running() || starting) return;
+    starting = true;
+    $("remove-done").hidden = true;
+    let markStarted;
+    const started = new Promise((resolve) => { markStarted = resolve; });
+    if (pending(tr.state)) {
+      beginDownload("pack", (monitor) => self.Translator.create({
         sourceLanguage: deviceLang(settings.learnLang),
         targetLanguage: deviceLang(settings.targetLang),
-        monitor: makeMonitor("pack")
-      });
-    } catch (err) {
-      pending = Promise.reject(err);
+        monitor
+      }), started);
     }
-    setStep("pack", "running", wasReady ? "Hazırlanıyor" : "İndiriliyor");
-    setBody("pack");
+    if (pending(lm.state)) {
+      beginDownload("model", (monitor) => self.LanguageModel.create({ ...(lm.options ?? {}), monitor }), started);
+    }
+    renderTop();
+    let res = null;
     try {
-      tr.instance = await pending;
-      tr.state = "available";
-      setStep("pack", "done", wasReady ? "Kurulu" : "Kuruldu");
-    } catch (err) {
-      tr.instance = null;
-      setStep("pack", "error", "Başarısız");
-      setBody("pack", el("p", "err", downloadError(err)));
-    }
-  }
-
-  function systemPrompt() {
-    const lang = ENGLISH_NAMES[deviceLang(settings.learnLang)] ?? "English";
-    return `You are a concise vocabulary tutor for language learners. Always answer in ${lang}. Reply only with JSON.`;
-  }
-
-  async function startModel() {
-    if (!installable(lm.state)) return;
-    const wasReady = lm.state === "available";
-    let pending;
-    try {
-      pending = self.LanguageModel.create({
-        ...(lm.options ?? {}),
-        initialPrompts: [{ role: "system", content: systemPrompt() }],
-        monitor: makeMonitor("model")
-      });
-    } catch (err) {
-      pending = Promise.reject(err);
-    }
-    setStep("model", "running", wasReady ? "Hazırlanıyor" : "İndiriliyor");
-    setBody("model", wasReady ? null : el("p", "", "Model birkaç GB olabilir; bağlantı hızına göre dakikalar sürebilir."));
-    try {
-      lm.base = await pending;
-      lm.state = "available";
-      setStep("model", "done", wasReady ? "Kurulu" : "Kuruldu");
-      setBody("model");
-    } catch (err) {
-      lm.base = null;
-      setStep("model", "error", "Başarısız");
-      setBody("model", el("p", "err", downloadError(err)));
-    }
-  }
-
-  /* ---------- 4. hız testi ---------- */
-
-  function wordPrompt([word, sentence]) {
-    const lang = ENGLISH_NAMES[deviceLang(settings.learnLang)] ?? "English";
-    return `Word: "${word}"\nSentence: "${sentence}"\n` +
-      `In ${lang}: explain in one short sentence what the word means in this sentence, ` +
-      `then give 2 short everyday example sentences (at most 12 words each) that use the word. ` +
-      `Return JSON with "meaning" and "examples".`;
-  }
-
-  async function timedPrompt(pair) {
-    const session = await lm.base.clone();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), PROMPT_TIMEOUT);
-    try {
-      const t0 = performance.now();
-      const raw = await session.prompt(wordPrompt(pair), {
-        responseConstraint: RESPONSE_SCHEMA,
-        signal: controller.signal
-      });
-      const ms = performance.now() - t0;
-      const data = JSON.parse(raw);
-      if (typeof data?.meaning !== "string" || !Array.isArray(data.examples)) throw new Error("bad-shape");
-      return ms;
-    } finally {
-      clearTimeout(timer);
-      try { session.destroy(); } catch { /* zaten kapanmış */ }
-    }
-  }
-
-  async function runBench() {
-    const out = { translatorColdMs: null, translatorMs: null, promptColdMs: null, promptWarmMs: null,
-      translatorError: "", promptError: "" };
-    result = out;
-    if (!tr.instance && !lm.base) {
-      setStep("bench", "skip", "Atlanıyor");
-      setBody("bench", el("p", "", "Ölçülecek kurulu bir model yok."));
-      return;
-    }
-    setStep("bench", "running", "Ölçülüyor");
-    setBody("bench", el("p", "", "Gerçek birer istek gönderiliyor; model ilk kez yüklenirken bu adım bir dakikaya yakın sürebilir."));
-
-    if (tr.instance) {
-      const [first, second] = SENTENCES[settings.learnLang] ?? SENTENCES.en;
-      try {
-        let t0 = performance.now();
-        await tr.instance.translate(first);
-        out.translatorColdMs = performance.now() - t0;
-        t0 = performance.now();
-        await tr.instance.translate(second);
-        out.translatorMs = performance.now() - t0;
-      } catch (err) {
-        out.translatorError = `Çeviri denemesi başarısız oldu${err?.name ? ` (${err.name})` : ""}.`;
-      }
-    }
-
-    if (lm.base) {
-      const pairs = WORDS[deviceLang(settings.learnLang)] ?? WORDS.en;
-      try {
-        out.promptColdMs = await timedPrompt(pairs[0]);
-        out.promptWarmMs = await timedPrompt(pairs[1]);
-      } catch (err) {
-        out.promptError = err?.name === "AbortError"
-          ? `Model ${PROMPT_TIMEOUT / 1000} saniye içinde yanıt vermedi.`
-          : err instanceof SyntaxError || err?.message === "bad-shape"
-            ? "Model beklenen biçimde yanıt vermedi."
-            : `Model isteği başarısız oldu${err?.name ? ` (${err.name})` : ""}.`;
-      }
-    }
-
-    const dl = el("dl", "facts");
-    const fact = (label, value, hint) => {
-      dl.append(el("dt", "", label));
-      const dd = el("dd", "", value + " ");
-      if (hint) dd.append(el("small", "", hint));
-      dl.append(dd);
-    };
-    if (out.translatorMs != null) {
-      fact("Cümle çevirisi", fmtMs(out.translatorMs), `ilk istek ${fmtMs(out.translatorColdMs)}`);
-    }
-    if (out.promptColdMs != null) fact("Kelime açıklaması, ilk istek", fmtMs(out.promptColdMs), "model belleğe yüklenirken");
-    if (out.promptWarmMs != null) fact("Kelime açıklaması, sonraki istek", fmtMs(out.promptWarmMs), "");
-    const nodes = [dl.children.length ? dl : null];
-    if (out.translatorError) nodes.push(el("p", "err", out.translatorError));
-    if (out.promptError) nodes.push(el("p", "err", out.promptError));
-    setBody("bench", ...nodes);
-    const failed = Boolean(out.translatorError || out.promptError);
-    setStep("bench", failed ? "error" : "done", failed ? "Eksik ölçüm" : "Ölçüldü");
-  }
-
-  /* ---------- 5. otomatik ayar ---------- */
-
-  async function tune() {
-    const r = result ?? {};
-    const deviceOk = tr.state === "available" && r.translatorMs != null && r.translatorMs <= TRANSLATOR_WARM_MAX;
-    const aiOk = lm.state === "available" && r.promptWarmMs != null && r.promptWarmMs <= PROMPT_WARM_MAX;
-    setStep("tune", "running", "Yazılıyor");
-    try {
-      await patchSettings({ translationEngine: deviceOk ? "device" : "google", aiEnabled: aiOk });
-      await chrome.storage.local.set({
-        aiBench: {
-          at: Date.now(),
-          translatorMs: r.translatorMs == null ? null : Math.round(r.translatorMs),
-          promptColdMs: r.promptColdMs == null ? null : Math.round(r.promptColdMs),
-          promptWarmMs: r.promptWarmMs == null ? null : Math.round(r.promptWarmMs),
-          learnLang: settings.learnLang,
-          targetLang: settings.targetLang
-        }
-      });
+      res = await chrome.runtime.sendMessage({ type: "aiSetupStart", learnLang: settings.learnLang, targetLang: settings.targetLang });
     } catch {
-      setStep("tune", "error", "Yazılamadı");
-      setBody("tune", el("p", "err", "Ayarlar kaydedilemedi. Sayfayı yenileyip yeniden dene."));
+      res = null;
+    }
+    markStarted();
+    if (res?.ok !== true) {
+      AK.toast("Kurulum arka planda başlatılamadı. Sayfayı yenileyip yeniden dene.", { error: true });
+    } else {
+      // onChanged gecikirse düğme bir an yeniden etkinleşmesin.
+      await loadSetup();
+    }
+    starting = false;
+    render();
+  }
+
+  /* ---------- AI'yi kaldır ---------- */
+
+  async function removeAi() {
+    const ok = await AK.confirm({
+      title: "Altyazı Koçu AI'yi kullanmayı bıraksın mı?",
+      text: [
+        "Kelime kartındaki AI açıklaması kapanır, çeviri Google'a alınır, açık model oturumları kapatılır, süren kurulum iptal edilir ve AI yanıtlarının önbelleği silinir. Kelime defterin ve kelime sorgularının önbelleği kalır.",
+        "Model dosyası Chrome'a aittir ve bu adımla diskten silinmez; onu Chrome'un ayarlarından nasıl sileceğin hemen ardından gösterilir."
+      ],
+      confirmLabel: "AI'yi kaldır",
+      danger: true
+    });
+    if (!ok) return;
+    const btn = $("remove-ai");
+    btn.disabled = true;
+    let res = null;
+    try {
+      res = await chrome.runtime.sendMessage({ type: "aiShutdown" });
+    } catch {
+      res = null;
+    }
+    btn.disabled = false;
+    if (res?.ok !== true) {
+      AK.toast("AI kullanımı durdurulamadı. Sayfayı yenileyip yeniden dene.", { error: true });
       return;
     }
-
-    const nodes = [];
-    if (deviceOk) {
-      nodes.push(line("Çeviri motoru:", "Cihaz içi", "ok"));
-      nodes.push(el("p", "", `Cümle çevirisi ${fmtMs(r.translatorMs)} sürdü; altyazılar internet beklemeden çevrilecek.`));
-    } else {
-      nodes.push(line("Çeviri motoru:", "Google", "ok"));
-      nodes.push(el("p", "", tr.state !== "available"
-        ? "Cihaz içi çeviri paketi kurulu değil."
-        : r.translatorMs == null
-          ? "Cihaz içi çeviri ölçülemedi."
-          : `Cihaz içi çeviri ${fmtMs(r.translatorMs)} sürdü; ${TRANSLATOR_WARM_MAX} ms sınırının üstünde olduğu için altyazıyı geciktirirdi.`));
-    }
-    if (aiOk) {
-      nodes.push(line("Kelime kartında AI açıklaması:", "Açık", "ok"));
-      nodes.push(el("p", "", `Model ${fmtMs(r.promptWarmMs)} içinde yanıt verdi. Yalnızca bir kelime kartı açtığında çalışır.`));
-    } else {
-      nodes.push(line("Kelime kartında AI açıklaması:", "Kapalı", "ok"));
-      nodes.push(el("p", "", lm.state !== "available"
-        ? "Kelime yardımcısı modeli kurulu değil."
-        : r.promptWarmMs == null
-          ? "Modelin hızı ölçülemedi."
-          : `Bu cihazda AI yanıtları yavaş (${fmtMs(r.promptWarmMs)}); istersen yine de açabilirsin.`));
-    }
-    setBody("tune", ...nodes);
-    setStep("tune", "done", "Ayarlandı");
-    renderManual();
+    for (const mine of Object.values(local)) Object.assign(mine, { frac: null, size: "", error: "" });
+    await Promise.all([loadSetup(), loadSettings()]);
+    lastBench = null;
+    await refresh();
+    const done = $("remove-done");
+    done.hidden = false;
+    done.focus();
+    done.scrollIntoView({ block: "nearest" });
   }
 
-  function renderManual() {
-    // Elle açma yalnızca model kuruluyken ve otomatik ayar kapalı bıraktığında anlamlı.
-    const tuned = $("step-tune").dataset.state === "done";
-    const show = tuned && lm.state === "available" && (!settings.aiEnabled || $("manual-ai").dataset.shown === "1");
-    $("manual-ai").hidden = !show;
-    if (show) $("manual-ai").dataset.shown = "1";
-    $("aiEnabled").checked = Boolean(settings.aiEnabled);
-  }
-
-  /* ---------- akış ---------- */
-
-  async function guarded(fn) {
-    if (busy) return;
-    busy = true;
-    renderRunButton();
+  // chrome:// adresleri bağlantıyla açılamaz; eklenti onları chrome.tabs.create ile açabilir.
+  async function openChromePage(url) {
     try {
-      await fn();
-    } finally {
-      busy = false;
-      // İndirmeler bittiyse 1. adımdaki "indirilecek" yazısı eskimiş olur.
-      renderCheck(true);
-      renderRunButton();
+      await chrome.tabs.create({ url });
+      return;
+    } catch { /* açılamadıysa adres kopyalanır */ }
+    try {
+      await navigator.clipboard.writeText(url);
+      AK.toast("Sayfa açılamadı. Adres kopyalandı; yeni bir sekmenin adres çubuğuna yapıştır.");
+    } catch {
+      AK.toast(`Sayfa açılamadı. Adres çubuğuna şunu yaz: ${url}`);
     }
   }
 
-  function destroyInstances() {
-    try { tr.instance?.destroy?.(); } catch { /* yok say */ }
-    try { lm.base?.destroy?.(); } catch { /* yok say */ }
-    tr.instance = null;
-    lm.base = null;
-  }
-
-  function runAll() {
-    return guarded(async () => {
-      delete $("manual-ai").dataset.shown;
-      // İki indirme de tıklamayla birlikte başlatılır; kullanıcı hareketi birkaç saniyede geçersizleşir.
-      const pack = tr.instance ? null : startPack();
-      const model = lm.base ? null : startModel();
-      await pack;
-      await model;
-      await runBench();
-      await tune();
-    });
-  }
-
-  function retry(which) {
-    return guarded(async () => {
-      if (which === "pack") await startPack();
-      if (which === "model") await startModel();
-      if (which === "bench") {
-        const pack = tr.instance ? null : startPack();
-        const model = lm.base ? null : startModel();
-        await pack;
-        await model;
-      }
-      await runBench();
-      await tune();
-    });
-  }
+  /* ---------- bağlama ---------- */
 
   function renderCache(cache) {
     const n = cache && typeof cache === "object" ? Object.keys(cache).length : 0;
@@ -533,14 +529,37 @@
     $("clear-cache").disabled = n === 0;
   }
 
+  // Sonuç bu sayfada görüldüyse simgedeki işaret kalkar.
+  function clearBadge() {
+    try {
+      Promise.resolve(chrome.action?.setBadgeText?.({ text: "" })).catch(() => {});
+    } catch { /* rozet yalnızca bir kolaylık */ }
+  }
+
+  const readSetup = (v) => ({ ...SETUP_IDLE, ...(v && typeof v === "object" ? v : {}) });
+
+  async function loadSetup() {
+    try {
+      setup = readSetup((await chrome.storage.local.get("aiSetup")).aiSetup);
+    } catch { /* eldeki durum kalır */ }
+  }
+
+  async function loadSettings() {
+    try {
+      settings = mergeSettings((await chrome.storage.local.get("settings")).settings);
+    } catch { /* eldeki ayarlar kalır */ }
+  }
+
   function bind() {
-    runBtn.addEventListener("click", runAll);
-    for (const btn of document.querySelectorAll("[data-retry]")) {
-      btn.addEventListener("click", () => retry(btn.dataset.retry));
-    }
+    runBtn.addEventListener("click", start);
+    for (const btn of document.querySelectorAll("[data-retry]")) btn.addEventListener("click", start);
     $("aiEnabled").addEventListener("change", () => {
       patchSettings({ aiEnabled: $("aiEnabled").checked }).catch(() => {});
     });
+    $("remove-ai").addEventListener("click", removeAi);
+    for (const btn of document.querySelectorAll("[data-url]")) {
+      btn.addEventListener("click", () => openChromePage(btn.dataset.url));
+    }
     $("clear-cache").addEventListener("click", async () => {
       const btn = $("clear-cache");
       btn.disabled = true;
@@ -559,46 +578,43 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes.lookupCache) renderCache(changes.lookupCache.newValue);
+      if (changes.aiBench) lastBench = changes.aiBench.newValue ?? null;
+      if (changes.aiSetup) {
+        const was = setup.state;
+        setup = readSetup(changes.aiSetup.newValue);
+        // Kurulum bittiğinde ya da iptal edildiğinde durumlar Chrome'dan yeniden okunur.
+        if (was === "running" && setup.state !== "running") {
+          if (document.visibilityState === "visible") clearBadge();
+          refresh();
+        } else {
+          render();
+        }
+      }
       if (changes.settings) {
         const before = settings;
         settings = mergeSettings(changes.settings.newValue);
-        renderManual();
         const langChanged = before.learnLang !== settings.learnLang || before.targetLang !== settings.targetLang;
-        if (langChanged && !busy) {
-          destroyInstances();
-          result = null;
-          refresh();
-        }
+        if (langChanged && !running()) refresh();
+        else render();
       }
     });
-    window.addEventListener("pagehide", destroyInstances);
-  }
-
-  function showLastBench(b) {
-    if (!b || typeof b !== "object" || result) return;
-    if (b.learnLang !== settings.learnLang || b.targetLang !== settings.targetLang) return;
-    const parts = [];
-    if (fmtMs(b.translatorMs)) parts.push(`çeviri ${fmtMs(b.translatorMs)}`);
-    if (fmtMs(b.promptWarmMs)) parts.push(`kelime açıklaması ${fmtMs(b.promptWarmMs)}`);
-    if (!parts.length) return;
-    const when = Number.isFinite(b.at)
-      ? new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" }).format(b.at)
-      : "";
-    setBody("bench", el("p", "", `Son ölçüm${when ? ` (${when})` : ""}: ${parts.join(", ")}.`));
   }
 
   async function init() {
     bind();
     let got = {};
     try {
-      got = await chrome.storage.local.get(["settings", "lookupCache", "aiBench"]);
+      got = await chrome.storage.local.get(["settings", "lookupCache", "aiBench", "aiSetup"]);
     } catch {
       // depo okunamadıysa varsayılanlarla devam
     }
     settings = mergeSettings(got.settings);
+    setup = readSetup(got.aiSetup);
+    lastBench = got.aiBench ?? null;
     renderCache(got.lookupCache);
+    render();
+    if (!running()) clearBadge();
     await refresh();
-    showLastBench(got.aiBench);
   }
 
   init();

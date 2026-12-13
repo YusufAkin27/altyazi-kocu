@@ -165,6 +165,12 @@
       const n = Number(e[key]);
       if (typeof e[key] === "number" && Number.isFinite(n) && n >= 0) out[key] = Math.floor(n);
     }
+    // Öğrenme puanı alanları (0.20): varsa aktarılır, son doğrulamayı service worker yapar.
+    for (const key of ["score", "scoreDayGain", "masteredAt"]) {
+      const n = Number(e[key]);
+      if (typeof e[key] === "number" && Number.isFinite(n) && n >= 0) out[key] = Math.floor(n);
+    }
+    if (typeof e.scoreDay === "string") out.scoreDay = e.scoreDay.slice(0, 10);
     return out;
   }
 

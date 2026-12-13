@@ -70,7 +70,8 @@
       if (answered) return;
       if (!revealed) return setRevealed(true);
       answered = true;
-      api.record(w, knows);
+      // Öz-değerlendirme: en düşük puanı verir (başka oyun karta düşse de "cards" olarak kaydedilir).
+      api.record(w, knows, { game: "cards" });
       api.next();
     }
 
@@ -103,6 +104,7 @@
     desc: "Kelimeyi gör, anlamını hatırla, kartı çevir ve kendini değerlendir.",
     keys: ["Space", "1", "2"],
     min: 1,
+    skill: "recognize",
     usable: () => true,
     mount
   });

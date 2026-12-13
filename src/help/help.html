@@ -6,6 +6,7 @@
   <title>Yardım | Altyazı Koçu</title>
   <script src="../shared/theme.js"></script>
   <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="../shared/demos.css">
   <link rel="stylesheet" href="help.css">
 </head>
 <body data-page="help">
@@ -25,32 +26,54 @@
             <a href="#nasil">Nasıl çalışır</a>
             <a href="#kisayollar">Kısayollar</a>
             <a href="#renkler">Renklerin anlamı</a>
+            <a href="#ai">Kelime kartında AI</a>
             <a href="#calis">Çalış ve oyunlar</a>
             <a href="#siteler">Siteler ve sınırlar</a>
             <a href="#sorun">Sorun giderme</a>
             <a href="#gizlilik">Gizlilik</a>
+            <a href="#hesap">Hesap ve eşitleme</a>
           </nav>
 
           <div class="help-body">
             <section class="section" id="nasil" aria-labelledby="h-nasil">
               <h2 id="h-nasil">Nasıl çalışır</h2>
+              <p class="section-lead">Beş adım. Sahneler canlıdır: kelimeye tıklayabilir, tuşlara basabilirsin.</p>
               <ol class="howto">
-                <li>
-                  <h3>Videoyu aç, oynatıcının altyazısını etkinleştir</h3>
-                  <p>Netflix'te ya da altyazılı video oynatan başka bir sitede, öğrendiğin dilde (örneğin İngilizce) altyazıyı aç. Eklenti altyazıyı algılayınca videonun üstünde kendi iki satırını gösterir: orijinal ve altında çevirisi.</p>
+                <li class="step">
+                  <div class="step-text">
+                    <h3>Videoyu aç, altyazıyı etkinleştir</h3>
+                    <p>Netflix'te ya da altyazılı video oynatan başka bir sitede, öğrendiğin dilde altyazıyı aç. Eklenti videonun üstüne kendi iki satırını çizer: orijinal cümle ve altında çevirisi.</p>
+                  </div>
+                  <div class="step-scene"><div data-demo="subtitle"></div></div>
                 </li>
-                <li>
-                  <h3>Cümle cümle ilerle</h3>
-                  <p><kbd>A</kbd> ve <kbd>D</kbd> ile önceki ve sonraki cümleye geç, <kbd>W</kbd> ile cümleyi yeniden dinle. <kbd>Q</kbd> her cümlenin sonunda videoyu durdurur; hazır olunca oynatıcıdan devam edersin.</p>
+                <li class="step">
+                  <div class="step-text">
+                    <h3>Cümle cümle ilerle</h3>
+                    <p><kbd>A</kbd> önceki, <kbd>D</kbd> sonraki cümleye geçer; <kbd>W</kbd> cümleyi baştan oynatır. <kbd>Q</kbd> açıkken video her cümlenin sonunda durur; hazır olunca devam edersin.</p>
+                  </div>
+                  <div class="step-scene"><div data-demo="timeline"></div></div>
                 </li>
-                <li>
-                  <h3>Bilmediğin kelimeye tıkla</h3>
-                  <p>Sol tık kelimenin çevirisini, alternatif anlamlarını ve varsa örnek cümlelerini küçük bir kartta açar ve kelimeyi bilmediklerine ekler. Yanlışlıkla eklediysen karttaki <strong>Geri al</strong>'a bas. Yalnızca bakmak için sağ tıkla. Kartta <kbd>1</kbd> Bilmiyorum, <kbd>2</kbd> Biliyorum, <kbd>Esc</kbd> kapat.</p>
-                  <p>Kart açılınca kelime sesli okunur; karttaki hoparlör düğmeleriyle (ya da <kbd>S</kbd> ile) kelimeyi ve geçtiği cümleyi yeniden dinleyebilirsin. Seslendirme tarayıcının ve işletim sisteminin yerleşik seslerini kullanır; o dil için ses yüklü değilse düğme soluk görünür. Otomatik okumayı ve okuma hızını <a href="../settings/settings.html#oynatma">Ayarlar</a>'dan değiştirebilirsin.</p>
+                <li class="step">
+                  <div class="step-text">
+                    <h3>Bilmediğin kelimeye tıkla</h3>
+                    <p><strong>Sol tık</strong> kelimeyi çevirir, kartını açar ve bilmediklerine ekler; yanlışlıkla olduysa <strong>Geri al</strong>. <strong>Sağ tık</strong> yalnızca çevirir. Kartta <kbd>1</kbd> Bilmiyorum, <kbd>2</kbd> Zaten biliyorum (yalnızca yeni kelimede), <kbd>S</kbd> dinle, <kbd>Esc</kbd> kapat.</p>
+                    <p>Kart açılınca kelime sesli okunur. O dil için ses yüklü değilse hoparlör soluk görünür. Otomatik okumayı ve hızı <a href="../settings/settings.html#ses">Ayarlar</a>'dan değiştirebilirsin.</p>
+                  </div>
+                  <div class="step-scene"><div data-demo="click"></div></div>
                 </li>
-                <li>
-                  <h3>Sonra burada tekrar et</h3>
-                  <p>Kelimeler geçtikleri cümle, dizi ya da film adı ve sahnenin zamanıyla <a href="../vocab/vocab.html">Kelime Defteri</a>'nde toplanır. <a href="../study/study.html">Çalış</a> bölümünde kısa oyunlarla tekrar edebilir (<a href="#calis">ayrıntı</a>), defteri CSV (Anki'ye uygun) ya da JSON olarak indirebilirsin.</p>
+                <li class="step">
+                  <div class="step-text">
+                    <h3>Çeviriye bakmadan dene</h3>
+                    <p>Bulanık çeviri açıkken çeviri satırı okunmaz başlar. Önce cümleyi kendin anlamaya çalış; üstüne gelince ya da <kbd>R</kbd> ile açılır ve sonraki cümleye kadar açık kalır. <a href="../settings/settings.html#gorunum">Ayarlar</a>'dan açılır.</p>
+                  </div>
+                  <div class="step-scene"><div data-demo="blur" data-demo-force></div></div>
+                </li>
+                <li class="step">
+                  <div class="step-text">
+                    <h3>Sonra burada tekrar et</h3>
+                    <p>Kelimeler geçtikleri cümle, dizi ya da film adı ve sahnenin zamanıyla <a href="../vocab/vocab.html">Kelime Defteri</a>'nde toplanır. <a href="../study/study.html">Çalış</a> bölümünde altı kısa oyunla tekrar edersin (<a href="#calis">ayrıntı</a>); defteri CSV (Anki'ye uygun) ya da JSON olarak indirebilirsin.</p>
+                  </div>
+                  <div class="step-scene"><div data-demo="games"></div></div>
                 </li>
               </ol>
             </section>
@@ -77,46 +100,58 @@
                 <thead><tr><th scope="col">Tuş</th><th scope="col">Ne yapar</th></tr></thead>
                 <tbody>
                   <tr><td><kbd>1</kbd> ya da <kbd>Enter</kbd></td><td>Bilmiyorum olarak işaretler</td></tr>
-                  <tr><td><kbd>2</kbd></td><td>Biliyorum olarak işaretler</td></tr>
+                  <tr><td><kbd>2</kbd></td><td>Yeni kelimeyi “zaten biliyorum” olarak işaretler</td></tr>
                   <tr><td><kbd>Esc</kbd></td><td>Kartı kapatır</td></tr>
                 </tbody>
               </table>
-              <p class="note"><span data-icon="info" data-icon-size="16"></span><span>Sol tıkın kelimeyi kendiliğinden eklemesini istemiyorsan <a href="../settings/settings.html#oynatma">Ayarlar</a>'dan “Kelimeye sol tıklayınca bilmediklerime ekle”yi kapat.</span></p>
+              <p class="note"><span data-icon="info" data-icon-size="16"></span><span>Sol tıkın kelimeyi kendiliğinden eklemesini istemiyorsan <a href="../settings/settings.html#tiklama">Ayarlar</a>'dan “Kelimeye sol tıklayınca bilmediklerime ekle”yi kapat.</span></p>
             </section>
 
             <section class="section" id="renkler" aria-labelledby="h-renkler">
               <h2 id="h-renkler">Renklerin anlamı</h2>
               <p class="section-lead">Altyazıdaki her kelime üç durumdan birindedir ve buna göre görünür.</p>
-              <p class="legend" data-legend aria-hidden="true">
-                <span class="legend-item"><span class="wordmark-new">yeni</span></span>
-                <span class="legend-item"><span class="wordmark-unknown">bilmiyorum</span></span>
-                <span class="legend-item"><span>biliyorum</span></span>
-              </p>
+              <div class="help-scene"><div data-demo="words"></div></div>
               <dl class="defs">
                 <div><dt>Yeni</dt><dd>Henüz işaretlemediğin kelime. İnce mavi bir alt çizgiyle görünür.</dd></div>
                 <div><dt>Bilmiyorum</dt><dd>Defterine eklediğin, öğrenmekte olduğun kelime. Kehribar renkte yazılır.</dd></div>
-                <div><dt>Biliyorum</dt><dd>Bildiğini işaretlediğin kelime. Sade, işaretsiz görünür.</dd></div>
+                <div><dt>Biliyorum</dt><dd>Zaten bildiğini söylediğin ya da oyunlarda 100 puana ulaştırdığın kelime. Sade, işaretsiz görünür.</dd></div>
               </dl>
               <p class="section-lead">Kartta “Cümledeki diğer yeni kelimeleri biliyorum” düğmesi, o cümlede kalan yeni kelimeleri tek seferde biliyorum yapar. Renkleri ve işaretleri <a href="../settings/settings.html#kelimeler">Ayarlar</a>'dan değiştirebilir ya da kapatabilirsin.</p>
             </section>
 
-            <section class="section" id="calis" aria-labelledby="h-calis">
-              <h2 id="h-calis">Çalış ve oyunlar</h2>
-              <p class="section-lead"><a href="../study/study.html">Çalış</a> bölümü, bilmediklerim listendeki çevirisi kayıtlı kelimeleri kısa turlarla (5, 10 ya da 20 kelime) sorar. Tek bir oyun seçebilir ya da oyunları sırayla karıştıran “Karışık tur”u başlatabilirsin.</p>
-              <table class="table table--stack">
-                <thead><tr><th scope="col">Oyun</th><th scope="col">Nasıl oynanır</th></tr></thead>
-                <tbody>
-                  <tr><td>Kartlar</td><td>Kelimeyi gör, <kbd>Space</kbd> ile çevir, kendini değerlendir: <kbd>1</kbd> Bilemedim, <kbd>2</kbd> Biliyordum.</td></tr>
-                  <tr><td>Eşleştirme</td><td>Kelimeleri çevirileriyle eşleştir (kelimeler <kbd>1</kbd>–<kbd>6</kbd>, çeviriler <kbd>A</kbd>–<kbd>F</kbd>). Süre ve hata sayılır.</td></tr>
-                  <tr><td>Çoktan seçmeli</td><td>Dört seçenekten doğrusunu seç (<kbd>1</kbd>–<kbd>4</kbd>); bazen kelime, bazen çeviri sorulur.</td></tr>
-                  <tr><td>Yazma</td><td>Çevirisi gösterilen kelimeyi yaz. <kbd>?</kbd> ipucu verir (ipucuyla bilinen kelime yeniden sorulur); yanlışta doğru yazım harf harf gösterilir.</td></tr>
-                  <tr><td>Boşluk doldurma</td><td>Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç. Cümlesi olmayan kelimeler bu oyuna gelmez.</td></tr>
-                  <tr><td>Dinleme</td><td>Kelimeyi dinle ve yaz (<kbd>↑</kbd> yeniden, <kbd>↓</kbd> yavaş dinle). Tarayıcıda öğrendiğin dil için ses yüklü değilse bu oyun kapalıdır.</td></tr>
-                </tbody>
-              </table>
-              <h3 class="subhead">Aralıklı tekrar</h3>
-              <p>Her kelime 0–5 arası bir kutudadır. Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur (1, 2, 4, 8, 16 gün sonra); yanlışta ilk kutuya döner ve aynı gün yeniden gelir. Turlara önce tekrar zamanı gelen ve en düşük kutudaki kelimeler alınır. Son kutuya ulaşan kelimeler için tur sonunda “Artık biliyorum” önerilir; oyunlar bir kelimeyi kendiliğinden “biliyorum” yapmaz.</p>
+            <section class="section" id="ai" aria-labelledby="h-ai">
+              <h2 id="h-ai">Kelime kartında AI</h2>
+              <p class="section-lead">İsteğe bağlıdır. Chrome'un bu bilgisayarda çalışan modeli kuruluysa kelime kartına, kelimenin o cümledeki anlamı ve örnek cümleler eklenir. Kurulum <a href="../setup/setup.html">Cihaz içi AI</a> sayfasından yapılır ve başlattıktan sonra arka planda sürer; sayfayı kapatabilirsin. Aynı sayfadaki “AI'yi kaldır” düğmesi eklentinin AI kullanımını tek tıkla durdurur; model dosyası Chrome'a ait olduğu için onu diskten silmenin yolu da orada adım adım gösterilir.</p>
+              <div class="help-scene help-scene--wide"><div data-demo="ai"></div></div>
             </section>
+
+            <section class="section" id="calis" aria-labelledby="h-calis">
+                <h2 id="h-calis">Çalış ve oyunlar</h2>
+                <p class="section-lead"><a href="../study/study.html">Çalış</a> bölümü, bilmediklerim listendeki çevirisi kayıtlı kelimeleri kısa turlarla (5, 10 ya da 20 kelime) sorar. Tek bir oyun seçebilir ya da “Karışık tur”u başlatabilirsin: karışık tur her kelimeye puanına uygun oyunu getirir (yeni kelimeye tanıma, ilerlemiş kelimeye yazma ve cümle oyunları).</p>
+                <h3 class="subhead">Öğrenme puanı</h3>
+                <p>Her kelimenin 0–100 arası bir puanı vardır. Oyunlarda doğru cevap puanı artırır (zor oyun daha çok puan verir), yanlış cevap 10 puan düşürür; ipucuyla bilinen kelime puan kazanmaz. Bir kelime bir günde en çok 40 puan kazanır (“bugünlük doldu”), yani bir kelimeyi öğrenmek en az üç ayrı gün sürer. Puanı 100’e ulaşan kelime kendiliğinden Bildiklerim’e geçer. Kelime Defteri’nde bir kelimeyi elle “biliyorum” yapamazsın; yanlış olduğunu düşündüğün kelimeyi Bildiklerim’den “Bilmediklerime geri al” ile geri alabilirsin (40 puandan devam eder).</p>
+                <h3 class="subhead">Oyunlar</h3>
+                <table class="table table--stack">
+                  <thead><tr><th scope="col">Oyun</th><th scope="col">Doğru cevap</th><th scope="col">Nasıl oynanır</th></tr></thead>
+                  <tbody>
+                    <tr><td data-label="Oyun">Kartlar</td><td data-label="Doğru cevap">+6 puan</td><td data-label="Nasıl oynanır">Kelimeyi gör, <kbd>Space</kbd> ile çevir, kendini değerlendir: <kbd>1</kbd> Bilemedim, <kbd>2</kbd> Biliyordum.</td></tr>
+                    <tr><td data-label="Oyun">Çoktan seçmeli</td><td data-label="Doğru cevap">+10 puan</td><td data-label="Nasıl oynanır">Dört seçenekten doğrusunu seç (<kbd>1</kbd>–<kbd>4</kbd>); bazen kelime, bazen çeviri sorulur.</td></tr>
+                    <tr><td data-label="Oyun">Eşleştirme</td><td data-label="Doğru cevap">+8 puan</td><td data-label="Nasıl oynanır">Kelimeleri çevirileriyle eşleştir (kelimeler <kbd>1</kbd>–<kbd>6</kbd>, çeviriler <kbd>A</kbd>–<kbd>F</kbd>). Süre ve hata sayılır.</td></tr>
+                    <tr><td data-label="Oyun">Hafıza</td><td data-label="Doğru cevap">+8 puan</td><td data-label="Nasıl oynanır">Kapalı kartları ikişer ikişer açıp kelimeyi çevirisiyle eşleştir (kartın üstündeki harf: <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> / <kbd>A</kbd>… ya da ok tuşları + <kbd>Enter</kbd>). Bir kartı ikiden fazla kez açıp eşini bulamazsan o kelime yanlış sayılır.</td></tr>
+                    <tr><td data-label="Oyun">Hızlı tur</td><td data-label="Doğru cevap">+6 puan</td><td data-label="Nasıl oynanır">Bir kelime ve bir çeviri gösterilir; eşleşme doğruysa <kbd>→</kbd> Evet, değilse <kbd>←</kbd> Hayır. 60 saniyelik ya da süresiz oynanır; süre ilk cevabınla başlar.</td></tr>
+                    <tr><td data-label="Oyun">Yazma</td><td data-label="Doğru cevap">+15 puan</td><td data-label="Nasıl oynanır">Çevirisi gösterilen kelimeyi yaz. <kbd>?</kbd> ipucu verir (ipucuyla bilinen kelime puan kazanmaz ve yeniden sorulur); yanlışta doğru yazım harf harf gösterilir.</td></tr>
+                    <tr><td data-label="Oyun">Harf karıştırma</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Karışık harfleri sırayla seçerek kelimeyi kur (harfe bas ya da klavyeden yaz). Üç yanlış harften sonra kelime yanlış sayılır.</td></tr>
+                    <tr><td data-label="Oyun">Harf tahmini</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Çevirisi verilen kelimeyi harf harf tahmin et (ekrandaki ya da klavyedeki harfler). Altı yanlış tahmin hakkın var.</td></tr>
+                    <tr><td data-label="Oyun">Boşluk doldurma</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç (<kbd>1</kbd>–<kbd>4</kbd>). Cümlesi olmayan kelimeler bu oyuna gelmez.</td></tr>
+                    <tr><td data-label="Oyun">Cümle kurma</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Kaydettiğin cümlenin karışık sözcüklerini sıraya diz: sözcüğe bas, sürükle ya da <kbd>1</kbd>–<kbd>9</kbd>; <kbd>Backspace</kbd> son sözcüğü geri alır, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> odaktaki sözcüğü kaydırır, <kbd>Enter</kbd> denetler. İlk denemede yanlışsa bir düzeltme hakkın olur (puansız). 4–12 sözcüklü cümleler gelir.</td></tr>
+                    <tr><td data-label="Oyun">Dinleme (yaz)</td><td data-label="Doğru cevap">+14 puan</td><td data-label="Nasıl oynanır">Kelimeyi dinle ve yaz (<kbd>↑</kbd> yeniden, <kbd>↓</kbd> yavaş dinle).</td></tr>
+                    <tr><td data-label="Oyun">Dinle ve seç</td><td data-label="Doğru cevap">+10 puan</td><td data-label="Nasıl oynanır">Kelimeyi dinle, dört seçenekten anlamını seç (<kbd>1</kbd>–<kbd>4</kbd>; <kbd>↑</kbd> yeniden, <kbd>↓</kbd> yavaş dinle).</td></tr>
+                  </tbody>
+                </table>
+                <p>Oyunlar dört grupta durur: Tanıma, Hatırlama, Bağlam ve Dinleme. Hepsi fareyle ya da dokunarak da oynanır; <kbd>Esc</kbd> turu bitirir. Seçenekli oyunlar için çevirisi farklı en az 4 kelime gerekir; dinleme oyunları, tarayıcıda öğrendiğin dil için ses yüklü değilse kapalıdır. Ana ekrandaki “Günün hedefi” o gün verdiğin doğru cevapları sayar (10, 20 ya da 40).</p>
+                <h3 class="subhead">Aralıklı tekrar</h3>
+                <p>Puandan ayrı olarak her kelime 0–5 arası bir kutudadır; kutu kelimenin ne zaman yeniden sorulacağını belirler. Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur (1, 2, 4, 8, 16 gün sonra); yanlışta ilk kutuya döner ve aynı gün yeniden gelir. Turlara önce tekrar zamanı gelen ve en düşük kutudaki kelimeler alınır.</p>
+              </section>
 
             <section class="section" id="siteler" aria-labelledby="h-siteler">
               <h2 id="h-siteler">Desteklenen siteler ve sınırlar</h2>
@@ -163,6 +198,18 @@
                 <div><dt>İzin</dt><dd>Eklenti, altyazıyı bulabilmek için tüm sitelerde çalışma izni ister. Altyazılı video bulunmayan sayfalarda hiçbir şey yapmaz.</dd></div>
               </dl>
             </section>
+
+            <section class="section" id="hesap" aria-labelledby="h-hesap">
+              <h2 id="h-hesap">Hesap ve eşitleme</h2>
+              <p class="section-lead">İsteğe bağlıdır. Sunucu bağlanmadıysa hesap yoktur ve hiçbir veri bir hesaba gönderilmez; durumu <a href="../account/account.html">Hesap</a> sayfasında görürsün.</p>
+              <dl class="defs">
+                <div><dt>Ne eşitlenir</dt><dd>Kelime defterin (puanlar ve tekrar bilgileriyle), çalışma istatistiklerin ve cihaza özel olmayan ayarların. Tema, altyazı konumu, AI ve site kapatma tercihleri bu cihazda kalır.</dd></div>
+                <div><dt>Nasıl çalışır</dt><dd>Her değişiklik önce bu tarayıcıya yazılır, birkaç saniye sonra hesabına gönderilir. İnternet yokken çalışmaya devam edersin; bağlantı gelince bekleyenler gönderilir. Aynı kelime iki cihazda değiştiyse en son değiştirilen kazanır.</dd></div>
+                <div><dt>Giriş yapılmadıysa</dt><dd>Sunucu bağlıyken giriş yapmadan kelime kaydedilemez; altyazı ve çeviri çalışmaya devam eder.</dd></div>
+                <div><dt>Çıkış ve silme</dt><dd>Çıkış yaparken bu cihazdaki kelimeleri tutmayı ya da silmeyi seçersin. Hesabı silmek sunucudaki tüm verini kalıcı olarak siler.</dd></div>
+                <div><dt>Gizlilik</dt><dd>Veriler, eklentiye bağlanan Supabase projesinde yalnızca senin hesabına ait satırlarda tutulur. Şifren hiçbir yere kaydedilmez.</dd></div>
+              </dl>
+            </section>
           </div>
         </div>
       </div>
@@ -171,5 +218,6 @@
 
   <script src="../shared/settings.js"></script>
   <script src="../shared/shell.js"></script>
+  <script src="../shared/demos.js"></script>
 </body>
 </html>

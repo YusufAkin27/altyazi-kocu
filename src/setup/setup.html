@@ -16,7 +16,7 @@
         <header class="page-head">
           <div class="page-head-text">
             <h1>Cihaz içi AI</h1>
-            <p class="lead">Chrome'un yerleşik modellerini bu bilgisayara indirir, gerçek birer istekle hızını ölçer ve ayarları ölçüme göre seçer. İsteğe bağlıdır; kurmasan da eklenti Google çevirisiyle çalışır.</p>
+            <p class="lead">Chrome'un yerleşik modellerini bu bilgisayara indirir, gerçek birer istekle hızını ölçer ve ayarları ölçüme göre seçer. Kurulum arka planda sürer; başlattıktan sonra bu sekmeyi kapatabilirsin. İsteğe bağlıdır; kurmasan da eklenti Google çevirisiyle çalışır.</p>
           </div>
         </header>
 
@@ -24,8 +24,9 @@
           <p class="pair" id="pair"></p>
           <div class="start-action">
             <button type="button" id="run" class="btn btn-primary btn-lg" disabled>Kur ve optimize et</button>
-            <p id="run-note" class="start-note">İndirme bitene kadar bu sekmeyi açık tut. Sekme kapanırsa indirme Chrome'da sürebilir, ama hız testi ve otomatik ayar yapılmaz.</p>
+            <p id="run-note" class="start-note">Başlattıktan sonra bu sekmeyi kapatabilir, başka sayfalara geçebilirsin. İndirme, hız testi ve ayarlar arka planda tamamlanır.</p>
           </div>
+          <p id="setup-result" class="note setup-result" role="status" hidden></p>
         </section>
 
         <ol class="steps" id="steps">
@@ -93,10 +94,33 @@
         </section>
 
         <section class="section" aria-labelledby="h-remove">
-          <div class="section-head"><h2 id="h-remove">Modeli kaldırmak</h2></div>
-          <div class="prose">
-            <p>Model ve dil paketleri Altyazı Koçu'na değil Chrome'a aittir; eklenti onları silemez. Chrome, disk alanı azaldığında ya da model uzun süre kullanılmadığında modeli kendisi kaldırabilir. Kurulu modelin sürümünü ve boyutunu adres çubuğuna <code>chrome://on-device-internals</code> yazarak görebilirsin.</p>
-            <p>Eklentinin modeli kullanmasını durdurmak için <a href="../settings/settings.html#ai">Ayarlar</a>'da “Kelime kartında AI açıklaması” anahtarını kapatman ve çeviri motorunu Google'a alman yeterli.</p>
+          <div class="section-head"><h2 id="h-remove">AI'yi kaldır</h2></div>
+          <div class="rows">
+            <div class="row row--wide">
+              <span class="row-text">
+                <span class="row-label">Altyazı Koçu'nun cihaz içi AI kullanımını durdur</span>
+                <span class="row-desc">AI açıklamasını kapatır, çeviriyi Google'a alır, açık model oturumlarını kapatır, süren kurulumu iptal eder ve AI yanıtlarının önbelleğini siler. Kelime defterin ve kelime sorgularının önbelleği kalır.</span>
+              </span>
+              <span class="row-control"><button type="button" id="remove-ai" class="btn btn-danger">AI'yi kaldır</button></span>
+            </div>
+          </div>
+
+          <p id="remove-done" class="note note-info remove-done" role="status" tabindex="-1" hidden><span><strong>Altyazı Koçu artık AI'yi kullanmıyor.</strong> Model dosyası ise hâlâ bu bilgisayarda duruyor olabilir: dosya Chrome'a aittir ve Chrome, eklentilerin onu silmesine izin vermez. Diskte yer açmak için aşağıdaki adımları izle.</span></p>
+
+          <div class="prose remove-disk">
+            <h3>Model dosyasını diskten silmek</h3>
+            <p>Gemini Nano birkaç GB yer tutar ve Chrome'a aittir; onu yalnızca Chrome'un kendi ayarı siler.</p>
+            <ol class="remove-steps">
+              <li>Chrome ayarlarında <strong>Yapay zeka yenilikleri</strong> bölümünü aç. Aşağıdaki düğme doğrudan oraya götürür; açılmazsa adres çubuğuna <code>chrome://settings/ai</code> yaz.</li>
+              <li><strong>Cihaz üzerinde yapay zeka</strong> anahtarını kapat. Chrome model dosyalarını siler ve anahtar kapalı kaldıkça yeniden indirmez.</li>
+            </ol>
+            <p class="remove-actions"><button type="button" id="open-chrome-ai" class="btn" data-url="chrome://settings/ai">Chrome'da model dosyasını sil</button></p>
+            <p>Bu anahtar Chrome'un tamamı içindir: kapalıyken Chrome'un cihaz içi modele dayanan kendi özellikleri ve aynı modeli kullanan başka eklentiler de çalışmaz. Bölümün ve anahtarın adı ya da yeri Chrome sürümüne göre değişebilir; anahtarı göremiyorsan Chrome bu bilgisayara model indirmemiş olabilir.</p>
+            <p>Bir şey yapmasan da Chrome modeli 30 gün (Chrome 160'tan itibaren 45 gün) hiç kullanılmadığında ya da diskteki boş alan 10 GB'ın altına düştüğünde kendiliğinden siler.</p>
+
+            <h3>Çeviri dil paketleri</h3>
+            <p>Dil paketleri modele göre çok küçüktür ve yukarıdaki anahtardan ayrı tutulur. Chrome'un belgelerinde bunları silmenin bir yolu anlatılmıyor. Chrome'un tanılama sayfası <code>chrome://on-device-translation-internals</code> kurulu paketleri listeler ve her birinin yanında kaldırma düğmesi gösterir; bu sayfa geliştiriciler içindir ve Chrome sürümüne göre değişebilir.</p>
+            <p class="remove-actions"><button type="button" id="open-chrome-packs" class="btn btn-sm" data-url="chrome://on-device-translation-internals">Dil paketleri sayfasını aç</button></p>
           </div>
         </section>
       </div>

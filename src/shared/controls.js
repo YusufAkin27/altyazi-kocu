@@ -5,7 +5,8 @@
 //   [data-seg="ayar"] > button[data-value]
 //   input[type=range][data-num][data-fmt] (+ output[data-out="ayar"])
 //   [data-color="ayar"] (içinde .swatches)      [data-presets]      [data-reset-view]
-//   .preview[data-preview]     [data-legend]
+//   .preview[data-preview]     [data-legend]     [data-reset-pos] (subPos: null)
+//   Önizlemedeki .pv-box sürüklenebilir (ve ok tuşlarıyla kaydırılabilir): subPos yazar (0.19).
 //   AI özeti (isteğe bağlı kimlikler): lm-status tr-status tr-pair bench open-setup ai-row ai-row-sub engine-note
 //   Önbellek: cache-count, clear-cache
 // Sayfada bulunmayan öğeler sessizce atlanır.
@@ -18,10 +19,11 @@
 
   const NUMS = {
     fontScale: [0.7, 1.6], translationScale: [0.5, 1.2], bgOpacity: [0, 1],
-    offsetY: [4, 40], fontWeight: [400, 800], speechRate: [0.5, 1.3]
+    offsetY: [4, 40], fontWeight: [300, 800], speechRate: [0.5, 1.3],
+    boxRadius: [0, 20], maxWidth: [40, 95], lineGap: [0, 0.8]
   };
   const ENUMS = {
-    position: ["bottom", "top"], fontFamily: ["sans", "serif"],
+    position: ["bottom", "top"], fontFamily: ["sans", "serif"], bgStyle: ["box", "line", "none"],
     uiTheme: ["system", "light", "dark"], translationEngine: ["google", "device"]
   };
   const COLORS = {
@@ -31,19 +33,22 @@
     colorNew: ["#8ecbff", "#7fe3d4", "#c4a8ff", "#ffffff", "#9aa7b5"]
   };
   const FONTS = {
-    sans: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-    serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif'
+    sans: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif',
+    serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif'
   };
-  const WEIGHT_NAMES = { 400: "Normal", 500: "Orta", 600: "Yarı kalın", 700: "Kalın", 800: "Çok kalın" };
+  const WEIGHT_NAMES = { 300: "İnce", 400: "Normal", 500: "Orta", 600: "Yarı kalın", 700: "Kalın", 800: "Çok kalın" };
   // Tema yalnızca biçimi yazar; konum ve kenar uzaklığı kullanıcının yerleşimidir, temayla değişmez.
   const STYLE_KEYS = ["fontScale", "translationScale", "bgOpacity", "fontFamily", "fontWeight",
-    "textShadow", "originalColor", "translationColor", "colorUnknown", "colorNew"];
-  const VIEW_KEYS = [...STYLE_KEYS, "position", "offsetY"];
+    "textShadow", "originalColor", "translationColor", "colorUnknown", "colorNew",
+    "bgStyle", "boxRadius", "lineGap"];
+  const VIEW_KEYS = [...STYLE_KEYS, "position", "offsetY", "maxWidth"];
+  // 0.19: Sinema = varsayılanlar (orta kalınlık, yumuşak kutu).
   const THEMES = [
     ["Sinema", {}],
-    ["Yüksek kontrast", { bgOpacity: 0.85, originalColor: "#ffffff", translationColor: "#ffe45c", fontWeight: 800 }],
-    ["Sade", { bgOpacity: 0, textShadow: true, fontWeight: 400 }],
-    ["Büyük", { fontScale: 1.3, translationScale: 0.9 }]
+    ["Yüksek kontrast", { bgOpacity: 0.85, originalColor: "#ffffff", translationColor: "#ffe45c", fontWeight: 700, boxRadius: 4 }],
+    ["Sade", { bgStyle: "none", textShadow: true }],
+    ["Büyük", { fontScale: 1.3, translationScale: 0.9 }],
+    ["İnce", { fontWeight: 400, bgStyle: "line", bgOpacity: 0.6, boxRadius: 4, lineGap: 0.15 }]
   ].map(([name, over]) => {
     const values = {};
     for (const k of STYLE_KEYS) values[k] = k in over ? over[k] : D[k];
@@ -62,12 +67,19 @@
     if (key in ENUMS) return ENUMS[key].includes(v) ? v : D[key];
     if (key in COLORS) return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : D[key];
     if (key === "textShadow") return v !== false;
+    if (key === "subPos") {
+      const x = Number(v?.x);
+      const y = Number(v?.y);
+      if (!v || typeof v !== "object" || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+      return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+    }
     return v;
   }
 
   function fmt(kind, v) {
     if (kind === "pct") return "%" + Math.round(v * 100);
     if (kind === "weight") return WEIGHT_NAMES[v] ?? String(v);
+    if (kind === "px") return Math.round(v) + " px";
     return "%" + Math.round(v);
   }
 
@@ -89,6 +101,19 @@
       st.setProperty("--ak-weight", String(viewValue("fontWeight")));
       st.setProperty("--ak-font", FONTS[viewValue("fontFamily")]);
       st.setProperty("--ak-offset", viewValue("offsetY") + "%");
+      st.setProperty("--ak-radius", viewValue("boxRadius") + "px");
+      st.setProperty("--ak-max-width", viewValue("maxWidth") + "%");
+      st.setProperty("--ak-line-gap", viewValue("lineGap") + "em");
+      pv.dataset.akBg = viewValue("bgStyle");
+      const pos = viewValue("subPos");
+      pv.classList.toggle("pv-moved", Boolean(pos));
+      if (pos) {
+        st.setProperty("--ak-x", pos.x * 100 + "%");
+        st.setProperty("--ak-y", pos.y * 100 + "%");
+      } else {
+        st.removeProperty("--ak-x");
+        st.removeProperty("--ak-y");
+      }
       pv.dataset.akPosition = viewValue("position");
       pv.dataset.akShadow = viewValue("textShadow") ? "on" : "off";
       pv.classList.toggle("pv-hl-unknown", Boolean(s.highlightSaved));
@@ -97,6 +122,11 @@
       pv.classList.toggle("pv-no-original", !s.showOriginal);
       pv.classList.toggle("pv-no-translation", !s.showTranslation);
       pv.classList.toggle("pv-empty", !s.showOriginal && !s.showTranslation);
+      const box = pv.querySelector(".pv-box");
+      if (box?.hasAttribute("aria-valuetext")) {
+        box.setAttribute("aria-valuenow", String(Math.round((pos?.x ?? 0.5) * 100)));
+        box.setAttribute("aria-valuetext", pos ? `Yatay %${Math.round(pos.x * 100)}, dikey %${Math.round(pos.y * 100)}` : "Varsayılan konum");
+      }
     }
     for (const legend of all("[data-legend]")) {
       legend.style.setProperty("--ak-color-unknown", viewValue("colorUnknown"));
@@ -147,6 +177,9 @@
       btn.setAttribute("aria-pressed", String(on));
     }
     for (const mark of all("[data-preset-custom]")) mark.hidden = matched;
+    const moved = Boolean(viewValue("subPos"));
+    for (const btn of all("[data-reset-pos]")) btn.disabled = !moved;
+    for (const note of all("[data-pos-note]")) note.textContent = moved ? "Altyazı elle taşındı." : "";
     document.body.classList.toggle("is-off", !s.enabled);
     renderPreview();
     renderAi();
@@ -173,12 +206,18 @@
       input.min = String(min);
       input.max = String(max);
       const read = () => Math.min(max, Math.max(min, Number(input.value)));
-      input.addEventListener("input", () => AK.patchSettingsLive({ [key]: read() }, false));
-      input.addEventListener("change", () => AK.patchSettingsLive({ [key]: read() }, true));
+      // Konum ayarı değişince elle taşınmış konum temizlenir (0.19).
+      const patch = () => (key === "offsetY" ? { [key]: read(), subPos: null } : { [key]: read() });
+      input.addEventListener("input", () => AK.patchSettingsLive(patch(), false));
+      input.addEventListener("change", () => AK.patchSettingsLive(patch(), true));
     }
     for (const seg of all("[data-seg]")) {
       for (const b of seg.children) {
-        b.addEventListener("click", () => AK.patchSettingsLive({ [seg.dataset.seg]: b.dataset.value }, true));
+        b.addEventListener("click", () => {
+          const patch = { [seg.dataset.seg]: b.dataset.value };
+          if (seg.dataset.seg === "position") patch.subPos = null;
+          AK.patchSettingsLive(patch, true);
+        });
       }
     }
     for (const row of all("[data-color]")) {
@@ -211,15 +250,25 @@
         const swatch = AK.el("span", "preset-swatch");
         const text = AK.el("span");
         const v = theme.values;
-        text.style.background = `rgba(0, 0, 0, ${v.bgOpacity})`;
+        const bg = `rgba(10, 10, 12, ${v.bgOpacity})`;
+        const radius = Math.round(v.boxRadius / 2) + "px";
+        if (v.bgStyle === "box") text.style.background = bg;
+        text.style.borderRadius = radius;
         text.style.font = `${v.fontWeight} ${Math.round(11 * v.fontScale)}px/1.15 ${FONTS[v.fontFamily]}`;
         text.style.color = v.originalColor;
-        text.style.textShadow = v.textShadow ? "0 0 2px #000, 0 1px 2px #000" : "none";
-        text.append("Aa");
+        text.style.textShadow = v.textShadow ? "0 1px 2px rgba(0, 0, 0, 0.7), 0 0 6px rgba(0, 0, 0, 0.5)" : "none";
+        const first = AK.el("b", "", "Aa");
         const second = AK.el("i", "", "aa");
         second.style.color = v.translationColor;
         second.style.fontSize = v.translationScale + "em";
-        text.append(second);
+        second.style.fontWeight = String(Math.max(300, v.fontWeight - 100));
+        if (v.bgStyle === "line") {
+          for (const line of [first, second]) {
+            line.style.background = bg;
+            line.style.borderRadius = radius;
+          }
+        }
+        text.append(first, second);
         swatch.append(text);
         btn.append(swatch, AK.el("span", "preset-name", theme.name));
         btn.addEventListener("click", () => AK.patchSettingsLive({ ...theme.values }, true));
@@ -230,9 +279,14 @@
       btn.addEventListener("click", () => {
         const patch = {};
         for (const k of VIEW_KEYS) patch[k] = D[k];
+        patch.subPos = null;
         AK.patchSettingsLive(patch, true);
       });
     }
+    for (const btn of all("[data-reset-pos]")) {
+      btn.addEventListener("click", () => AK.patchSettingsLive({ subPos: null }, true));
+    }
+    for (const pv of all("[data-preview]")) bindPreviewDrag(pv);
 
     // Uzun indirme popup'ta yapılmaz (popup kapanır); kurulum kendi sayfasında yürür.
     $("open-setup")?.addEventListener("click", () => {
@@ -257,6 +311,89 @@
     });
   }
 
+  /* ---------- önizlemede altyazıyı taşıma (0.19) ---------- */
+
+  // Kutu, videodaki gibi sürüklenir; konum kareye oranla saklanır (subPos: kutu merkezi, 0–1).
+  // Ortaya ve varsayılan alt/üst çizgiye yaklaşınca mıknatıslanır. Bırakınca depoya tek yazım.
+  function bindPreviewDrag(pv) {
+    const box = pv.querySelector(".pv-box");
+    if (!box) return;
+    box.tabIndex = 0;
+    box.setAttribute("role", "slider");
+    box.setAttribute("aria-label", "Altyazının konumu. Sürükle ya da ok tuşlarıyla taşı; Home varsayılan konuma döndürür.");
+    box.setAttribute("aria-valuemin", "0");
+    box.setAttribute("aria-valuemax", "100");
+    box.setAttribute("aria-valuenow", "50");
+    box.setAttribute("aria-valuetext", "Varsayılan konum");
+    box.title = "Taşımak için sürükle";
+
+    const clamp = (x, y) => {
+      const fr = pv.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      const hx = Math.min(0.5, b.width / fr.width / 2);
+      const hy = Math.min(0.5, b.height / fr.height / 2);
+      return { x: Math.min(1 - hx, Math.max(hx, x)), y: Math.min(1 - hy, Math.max(hy, y)) };
+    };
+    const current = () => {
+      const fr = pv.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      return { x: (b.left + b.width / 2 - fr.left) / fr.width, y: (b.top + b.height / 2 - fr.top) / fr.height };
+    };
+    const snap = (pos) => {
+      const out = { ...pos };
+      const guideX = Math.abs(out.x - 0.5) < 0.03;
+      if (guideX) out.x = 0.5;
+      pv.classList.toggle("pv-guide-x", guideX);
+      return out;
+    };
+
+    let drag = null;
+    box.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const start = current();
+      drag = { px: e.clientX, py: e.clientY, start, moved: false };
+      box.setPointerCapture(e.pointerId);
+    });
+    box.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.px;
+      const dy = e.clientY - drag.py;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      pv.classList.add("pv-dragging");
+      const fr = pv.getBoundingClientRect();
+      const pos = snap(clamp(drag.start.x + dx / fr.width, drag.start.y + dy / fr.height));
+      AK.patchSettingsLive({ subPos: pos }, false);
+    });
+    const end = (e) => {
+      if (!drag) return;
+      const moved = drag.moved;
+      drag = null;
+      pv.classList.remove("pv-dragging", "pv-guide-x");
+      try {
+        box.releasePointerCapture(e.pointerId);
+      } catch {
+        // yakalama zaten bırakılmış
+      }
+      if (moved) AK.patchSettingsLive({ subPos: viewValue("subPos") }, true);
+    };
+    box.addEventListener("pointerup", end);
+    box.addEventListener("pointercancel", end);
+    box.addEventListener("dblclick", () => AK.patchSettingsLive({ subPos: null }, true));
+    box.addEventListener("keydown", (e) => {
+      const step = e.shiftKey ? 0.1 : 0.02;
+      const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+      if (e.key === "Home") {
+        e.preventDefault();
+        return AK.patchSettingsLive({ subPos: null }, true);
+      }
+      if (!d) return;
+      e.preventDefault();
+      const cur = current();
+      AK.patchSettingsLive({ subPos: clamp(cur.x + d[0], cur.y + d[1]) }, true);
+    });
+  }
+
   /* ---------- cihaz içi AI özeti ---------- */
 
   // Durumlar: checking | unsupported | unavailable | downloadable | downloading | available | same
@@ -264,7 +401,28 @@
   const tr = { state: "checking", pair: "" };
   const KNOWN_STATES = ["unavailable", "downloadable", "downloading", "available"];
   let bench = null;
+  // 0.18: arka plandaki kurulumun durumu ("aiSetup"; yalnızca worker yazar).
+  let aiSetup = null;
   let hasAiSummary = false;
+
+  // İsteğe bağlı #setup-status: kurulum sürerken ilerleme, bitince kısa sonuç; yoksa sayfadaki özgün not.
+  function renderSetupStatus(running) {
+    const node = $("setup-status");
+    if (!node) return;
+    node.dataset.idle ??= node.textContent;
+    let text = node.dataset.idle;
+    if (running) {
+      const fracs = [aiSetup.translatorProgress, aiSetup.modelProgress].filter((v) => Number.isFinite(v) && v < 1);
+      text = aiSetup.step === "bench"
+        ? "AI kurulumu sürüyor: hız ölçülüyor. Bu pencereyi kapatabilirsin."
+        : `AI kurulumu arka planda sürüyor${fracs.length ? ` (%${Math.round(Math.min(...fracs) * 100)})` : ""}. Bu pencereyi kapatabilirsin.`;
+    } else if (aiSetup?.state === "done" && aiSetup.message) {
+      text = `AI kurulumu tamamlandı — ${aiSetup.message}`;
+    } else if (aiSetup?.state === "failed" && aiSetup.message) {
+      text = `AI kurulumu tamamlanamadı — ${aiSetup.message}`;
+    }
+    node.textContent = text;
+  }
 
   function lmOptions(lang) {
     return {
@@ -370,9 +528,13 @@
 
     const ready = lm.state === "available";
     const setupBtn = $("open-setup");
+    const setupRunning = aiSetup?.state === "running";
     if (setupBtn) {
-      setupBtn.textContent = ready || tr.state === "available" ? "Kurulumu aç ya da yeniden test et" : "AI'yi kur ve optimize et";
+      setupBtn.textContent = setupRunning
+        ? "Kurulum sürüyor: ilerlemeyi aç"
+        : ready || tr.state === "available" ? "Kurulumu aç ya da yeniden test et" : "AI'yi kur ve optimize et";
     }
+    renderSetupStatus(setupRunning);
     const aiSwitch = $("aiEnabled");
     if (aiSwitch) {
       // Kapatmak her zaman mümkün; açmak yalnızca model hazırken.
@@ -406,11 +568,12 @@
     renderControls();
     let got = {};
     try {
-      got = await chrome.storage.local.get(["lookupCache", "aiBench"]);
+      got = await chrome.storage.local.get(["lookupCache", "aiBench", "aiSetup"]);
     } catch {
       // yok say
     }
     bench = got.aiBench ?? null;
+    aiSetup = got.aiSetup ?? null;
     renderBench();
     renderCache(got.lookupCache);
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -420,7 +583,26 @@
         bench = changes.aiBench.newValue;
         renderBench();
       }
+      if (changes.aiSetup && hasAiSummary) {
+        const wasRunning = aiSetup?.state === "running";
+        aiSetup = changes.aiSetup.newValue ?? null;
+        if (wasRunning && aiSetup?.state !== "running") {
+          // Kurulum bitti ya da iptal edildi: model ve paket durumu Chrome'dan yeniden okunur.
+          tr.pair = "";
+          checkLanguageModel();
+        } else {
+          renderAi();
+        }
+      }
     });
+    // Popup açıldıysa kurulum sonucu görülmüştür; simgedeki işaret kalkar (0.18).
+    if (document.body.classList.contains("popup") && aiSetup?.state !== "running") {
+      try {
+        Promise.resolve(chrome.action?.setBadgeText?.({ text: "" })).catch(() => {});
+      } catch {
+        // rozet yalnızca bir kolaylık
+      }
+    }
     checkLanguageModel();
   }
 

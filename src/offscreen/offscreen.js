@@ -216,9 +216,285 @@
     return {};
   }
 
+  // ---------------------------------------------------------------- arka planda kurulum (0.18)
+
+  // İndirmeyi kurulum sayfası tıklamayla başlatır; bu belge yalnızca bitmesini bekler, hızı ölçer
+  // ve sonucu worker'a bildirir. Burada "downloadable" durumunda create() asla çağrılmaz.
+  const SETUP_POLL_MS = 5000;
+  // Sayfadaki create() çağrısından sonra durum "downloading"e bu süre içinde dönmezse indirme başlamamıştır.
+  const SETUP_GRACE_MS = 60000;
+  const BENCH_PROMPT_TIMEOUT_MS = 30000;
+  const SETUP_STATES = ["unavailable", "downloadable", "downloading", "available"];
+
+  const BENCH_SENTENCES = {
+    en: ["I have never seen anything like this before.", "Can you tell me where she went?"],
+    de: ["So etwas habe ich noch nie gesehen.", "Kannst du mir sagen, wohin sie gegangen ist?"],
+    fr: ["Je n'ai jamais rien vu de pareil.", "Tu peux me dire où elle est allée ?"],
+    es: ["Nunca había visto nada igual.", "¿Puedes decirme adónde fue ella?"],
+    it: ["Non ho mai visto niente del genere.", "Puoi dirmi dove è andata?"],
+    pt: ["Nunca vi nada assim antes.", "Você pode me dizer para onde ela foi?"],
+    ru: ["Я никогда не видел ничего подобного.", "Ты можешь сказать, куда она ушла?"],
+    ar: ["لم أرَ شيئًا كهذا من قبل.", "هل يمكنك أن تخبرني أين ذهبت؟"],
+    ja: ["こんなものは今まで見たことがありません。", "彼女がどこへ行ったか教えてくれますか。"],
+    ko: ["이런 것은 본 적이 없어요.", "그녀가 어디로 갔는지 말해 줄 수 있어요?"],
+    zh: ["我从来没有见过这样的东西。", "你能告诉我她去哪儿了吗？"],
+    nl: ["Ik heb nog nooit zoiets gezien.", "Kun je me vertellen waar ze heen is gegaan?"],
+    pl: ["Nigdy czegoś takiego nie widziałem.", "Możesz mi powiedzieć, dokąd poszła?"],
+    az: ["Mən heç vaxt belə bir şey görməmişəm.", "Onun hara getdiyini deyə bilərsən?"],
+    tr: ["Daha önce hiç böyle bir şey görmemiştim.", "Onun nereye gittiğini söyleyebilir misin?"]
+  };
+  const BENCH_WORDS = {
+    en: [["stubborn", "He is too stubborn to listen."], ["borrow", "Can I borrow your pen?"]],
+    de: [["stur", "Er ist zu stur, um zuzuhören."], ["leihen", "Kann ich mir deinen Stift leihen?"]],
+    fr: [["têtu", "Il est trop têtu pour écouter."], ["emprunter", "Je peux emprunter ton stylo ?"]],
+    es: [["terco", "Es demasiado terco para escuchar."], ["prestar", "¿Me puedes prestar tu bolígrafo?"]],
+    ja: [["頑固", "彼は頑固で人の話を聞かない。"], ["借りる", "ペンを借りてもいいですか。"]]
+  };
+
+  let setupJob = null;
+
+  // job verilirse bekleme job.wake() ile erken bitirilebilir.
+  function pause(ms, signal, job) {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", done);
+        if (job) job.wake = null;
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal.addEventListener("abort", done, { once: true });
+      if (job) job.wake = done;
+    });
+  }
+
+  async function translatorState(src, dst) {
+    if (!("Translator" in self)) return "absent";
+    if (src === dst) return "same";
+    try {
+      const s = await Translator.availability({ sourceLanguage: src, targetLanguage: dst });
+      return SETUP_STATES.includes(s) ? s : "unavailable";
+    } catch {
+      return "unavailable";
+    }
+  }
+
+  async function modelState(lang) {
+    if (!("LanguageModel" in self)) return "absent";
+    const s = await modelAvailability(sessionOptions(lang));
+    if (s !== "unavailable") return SETUP_STATES.includes(s) ? s : "unavailable";
+    // Model var ama bu dilde çalışmıyorsa beklemenin anlamı yok.
+    return (await modelAvailability()) === "unavailable" ? "unavailable" : "lang";
+  }
+
+  async function benchPrompt(base, [word, sentence], signal) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), BENCH_PROMPT_TIMEOUT_MS);
+    const onAbort = () => controller.abort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    let session = null;
+    try {
+      session = await base.clone({ signal: controller.signal });
+      const t0 = performance.now();
+      // 0.10'daki kelime isteğinin aynısı: aynı temel oturum, aynı istem biçimi, aynı şema.
+      const raw = await session.prompt(`Word: ${word}\nSentence: ${sentence}`, {
+        responseConstraint: RESPONSE_SCHEMA,
+        signal: controller.signal
+      });
+      const ms = performance.now() - t0;
+      parseAnswer(raw);
+      return ms;
+    } catch (err) {
+      if (controller.signal.aborted || err?.name === "AbortError") throw coded("timeout");
+      throw coded(err?.code === "ai-error" ? "bad-answer" : "error");
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+      try { session?.destroy(); } catch { /* zaten yok edilmiş */ }
+    }
+  }
+
+  async function runSetup(job) {
+    const { signal } = job.controller;
+    const src = toBcp47(job.learnLang);
+    const dst = toBcp47(job.targetLang);
+    const lang = baseLang(src);
+    const parts = job.parts;
+
+    let lastReport = "";
+    const report = (step) => {
+      const payload = {
+        id: job.id,
+        step,
+        translator: parts.translator.state,
+        model: parts.model.state,
+        translatorProgress: parts.translator.progress,
+        modelProgress: parts.model.progress
+      };
+      const key = JSON.stringify(payload);
+      if (key === lastReport || signal.aborted) return;
+      lastReport = key;
+      chrome.runtime.sendMessage({ target: "worker", type: "setupProgress", ...payload }).catch(() => {});
+    };
+
+    // Yüzde için süren indirmeye bağlanmayı bir kez dener. Chrome kullanıcı hareketi isteyip
+    // reddederse (beklenen) sessizce yalnızca yoklamaya güvenilir.
+    const attach = (part, create) => {
+      part.attached = true;
+      const monitor = (m) => {
+        m.addEventListener("downloadprogress", (e) => {
+          const loaded = Number(e.loaded);
+          const total = Number(e.total);
+          if (!Number.isFinite(loaded)) return;
+          const frac = Number.isFinite(total) && total > 1 ? loaded / total : loaded;
+          part.progress = Math.round(Math.min(1, Math.max(0, frac)) * 100) / 100;
+          if (part.state === "downloading") report("download");
+        });
+      };
+      try {
+        Promise.resolve(create(monitor)).then((x) => x?.destroy?.(), () => {});
+      } catch { /* yalnızca yoklama */ }
+    };
+
+    let timedOut = false;
+    for (;;) {
+      const [trState, lmState] = await Promise.all([translatorState(src, dst), modelState(lang)]);
+      if (signal.aborted) return;
+      for (const [part, state] of [[parts.translator, trState], [parts.model, lmState]]) {
+        part.state = state;
+        if (state === "downloading") {
+          part.idleSince = null;
+        } else if (state === "downloadable") {
+          part.idleSince ??= Date.now();
+          if (job.resume || part.failed || Date.now() - part.idleSince >= SETUP_GRACE_MS) part.state = "stalled";
+        } else if (state === "available") {
+          part.progress = 1;
+        }
+      }
+      if (parts.translator.state === "downloading" && !parts.translator.attached) {
+        attach(parts.translator, (monitor) => Translator.create({ sourceLanguage: src, targetLanguage: dst, monitor }));
+      }
+      if (parts.model.state === "downloading" && !parts.model.attached) {
+        attach(parts.model, (monitor) => LanguageModel.create({ ...sessionOptions(lang), monitor }));
+      }
+      const waiting = [parts.translator, parts.model].some((p) => p.state === "downloading" || p.state === "downloadable");
+      if (!waiting) break;
+      report("download");
+      if (Date.now() >= job.deadline) {
+        timedOut = true;
+        break;
+      }
+      await pause(SETUP_POLL_MS, signal, job);
+      if (signal.aborted) return;
+    }
+
+    report("bench");
+    const result = {
+      id: job.id,
+      timedOut,
+      resumed: job.resume === true,
+      translator: parts.translator.state,
+      model: parts.model.state,
+      translatorColdMs: null,
+      translatorMs: null,
+      promptColdMs: null,
+      promptWarmMs: null,
+      translatorError: "",
+      promptError: ""
+    };
+
+    if (parts.translator.state === "available") {
+      const [first, second] = BENCH_SENTENCES[lang] ?? BENCH_SENTENCES.en;
+      try {
+        const translator = await getTranslator(src, dst);
+        let t0 = performance.now();
+        await translator.translate(first);
+        result.translatorColdMs = performance.now() - t0;
+        t0 = performance.now();
+        await translator.translate(second);
+        result.translatorMs = performance.now() - t0;
+      } catch {
+        result.translatorError = "error";
+      }
+      if (signal.aborted) return;
+    }
+
+    if (parts.model.state === "available") {
+      const pairs = BENCH_WORDS[lang] ?? BENCH_WORDS.en;
+      try {
+        const base = await getBaseSession(lang);
+        result.promptColdMs = await benchPrompt(base, pairs[0], signal);
+        result.promptWarmMs = await benchPrompt(base, pairs[1], signal);
+      } catch (err) {
+        result.promptError = ["timeout", "bad-answer"].includes(err?.code) ? err.code : "error";
+      }
+      if (signal.aborted) return;
+    }
+
+    // Worker uyuyor olabilir; mesaj onu uyandırır. Onay gelene kadar birkaç kez denenir.
+    for (let attempt = 0; attempt < 5 && !signal.aborted; attempt++) {
+      try {
+        const res = await chrome.runtime.sendMessage({ target: "worker", type: "setupDone", ...result });
+        if (res?.ok === true) return;
+      } catch { /* yeniden dene */ }
+      await pause(2000 * (attempt + 1), signal);
+    }
+  }
+
+  function cancelSetup() {
+    setupJob?.controller.abort();
+    setupJob = null;
+  }
+
+  async function setupRun(msg) {
+    if (!isLang(msg.learnLang) || !isLang(msg.targetLang) || !Number.isFinite(msg.id) || !Number.isFinite(msg.deadline)) {
+      throw coded("bad-request");
+    }
+    if (setupJob?.id === msg.id) return { running: true };
+    cancelSetup();
+    const job = {
+      id: msg.id,
+      learnLang: msg.learnLang,
+      targetLang: msg.targetLang,
+      deadline: msg.deadline,
+      resume: msg.resume === true,
+      controller: new AbortController(),
+      wake: null,
+      parts: {
+        translator: { state: "checking", progress: null, idleSince: null, attached: false, failed: false },
+        model: { state: "checking", progress: null, idleSince: null, attached: false, failed: false }
+      }
+    };
+    setupJob = job;
+    runSetup(job)
+      .catch((err) => console.warn(LOG, err))
+      .finally(() => {
+        if (setupJob === job) setupJob = null;
+        lastActivity = Date.now();
+      });
+    return { started: true };
+  }
+
+  // Kurulum sayfası kendi create() çağrısının reddedildiğini bildirdi: o parça için beklemenin anlamı yok.
+  async function setupStall(msg) {
+    const part = setupJob?.id === msg.id ? setupJob.parts[msg.part] : null;
+    if (!part) return { known: false };
+    part.failed = true;
+    setupJob.wake?.();
+    return { known: true };
+  }
+
+  // "AI'yi kaldır": süren kurulum iptal edilir, açık bütün oturumlar ve çevirmenler yok edilir.
+  async function shutdown() {
+    cancelSetup();
+    const destroyed = translators.size + baseSessions.size;
+    await destroyAll();
+    return { destroyed };
+  }
+
   // ---------------------------------------------------------------- mesajlar + boşta kapanma
 
-  const handlers = { translate, aiWord, aiWarm };
+  const handlers = { translate, aiWord, aiWarm, setupRun, setupStall, shutdown };
 
   async function handle(msg) {
     lastActivity = Date.now();
@@ -245,16 +521,16 @@
   });
 
   function destroyAll() {
-    for (const entry of [...translators.values(), ...baseSessions.values()]) {
-      entry.then((x) => x.destroy?.(), () => {});
-    }
+    const entries = [...translators.values(), ...baseSessions.values()];
     translators.clear();
     baseSessions.clear();
+    return Promise.all(entries.map((entry) => entry.then((x) => x.destroy?.(), () => {})));
   }
 
   // Worker uyuduğunda zamanlayıcıları kaybolur; boşta kalma süresini bu yüzden belge kendisi ölçer.
   setInterval(() => {
-    if (busy > 0 || Date.now() - lastActivity < IDLE_CLOSE_MS) return;
+    // Kurulum sürerken belge açık kalır; indirme saatler sürebilir.
+    if (busy > 0 || setupJob || Date.now() - lastActivity < IDLE_CLOSE_MS) return;
     destroyAll();
     chrome.runtime.sendMessage({ target: "worker", type: "offscreenIdle" }).catch(() => {});
   }, IDLE_CHECK_MS);

@@ -15,8 +15,19 @@
       <h1>Altyazı Koçu</h1>
       <p id="status-line">Netflix ve altyazılı video oynatan diğer sitelerde çalışır.</p>
     </div>
+    <button type="button" id="cloud-ind" class="pop-cloud" data-tone="muted" hidden></button>
     <input type="checkbox" role="switch" class="switch switch-lg" id="enabled" data-key="enabled" aria-label="Eklenti açık">
   </header>
+
+  <!-- 0.22: hesap zorunluyken ve giriş yokken ayarların yerinde bu karşılama görünür (account.js) -->
+  <section id="cloud-gate" class="pop-gate" aria-labelledby="h-gate" hidden>
+    <h2 id="h-gate">Kelime kaydetmek için giriş yap</h2>
+    <p>Kelime defterin ve ilerlemen hesabına bağlanır. Altyazı ve çeviri giriş yapmadan da çalışır.</p>
+    <div class="pop-gate-actions">
+      <button type="button" id="gate-signin" class="btn btn-primary">Giriş yap</button>
+      <button type="button" id="gate-signup" class="btn">Hesap oluştur</button>
+    </div>
+  </section>
 
   <div class="tabs pop-tabs" role="tablist" aria-label="Ayar bölümleri">
     <button type="button" class="tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true">Genel</button>
@@ -26,6 +37,18 @@
 
   <main id="body" class="pop-body">
     <div role="tabpanel" id="panel-general" aria-labelledby="tab-general">
+      <section class="pop-diag" id="diag" aria-label="Bu sayfada durum">
+        <p class="pop-diag-line">
+          <span class="pop-diag-dot" id="diag-dot" data-tone="muted" aria-hidden="true"></span>
+          <span class="pop-diag-text"><span class="visually-hidden">Bu sayfada durum: </span><span id="diag-text" role="status">Denetleniyor</span></span>
+          <button type="button" id="diag-reload" class="btn btn-sm btn-primary" hidden>Sayfayı yenile</button>
+        </p>
+        <details class="pop-more pop-diag-more">
+          <summary>Ayrıntılar</summary>
+          <pre id="diag-detail" class="pop-diag-pre" tabindex="0"></pre>
+          <p class="pop-diag-foot"><button type="button" id="diag-copy" class="btn btn-sm">Tanılamayı kopyala</button><span>Altyazı metni ya da adres içermez.</span></p>
+        </details>
+      </section>
       <div class="rows">
         <label class="row" id="site-row">
           <span class="row-text">
@@ -84,10 +107,10 @@
 
     <div role="tabpanel" id="panel-view" aria-labelledby="tab-view" hidden>
       <div class="pop-preview">
-        <div class="preview" data-preview data-ak-position="bottom" data-ak-shadow="on" aria-label="Altyazı önizlemesi" role="img">
+        <div class="preview" data-preview data-ak-position="bottom" data-ak-shadow="on" role="group" aria-label="Altyazı önizlemesi">
           <div class="pv-box">
-            <p class="pv-original">It was pure <span class="pv-unknown">serendipity</span>, <span class="pv-new">darling</span>.</p>
-            <p class="pv-translation">Tamamen tesadüftü, canım.</p>
+            <p class="pv-original"><span class="pv-line">It was pure <span class="pv-unknown">serendipity</span>, <span class="pv-new">darling</span>.</span></p>
+            <p class="pv-translation"><span class="pv-line">Tamamen tesadüftü, canım.</span></p>
           </div>
         </div>
       </div>
@@ -123,6 +146,14 @@
 
       <h2 class="subhead">Kutu ve konum</h2>
       <div class="rows">
+        <div class="row">
+          <span class="row-text"><span class="row-label" id="l-bgStyle">Zemin</span></span>
+          <div class="seg seg-sm" data-seg="bgStyle" role="group" aria-labelledby="l-bgStyle">
+            <button type="button" data-value="box">Kutu</button>
+            <button type="button" data-value="line">Şerit</button>
+            <button type="button" data-value="none">Yok</button>
+          </div>
+        </div>
         <div class="row row-slider">
           <label class="row-label" for="s-bgOpacity">Zemin opaklığı</label>
           <input type="range" class="range" id="s-bgOpacity" data-num="bgOpacity" data-fmt="pct" step="0.05">
@@ -204,7 +235,8 @@
           <input type="checkbox" role="switch" class="switch" data-key="highlightNew">
         </label>
       </div>
-      <p class="pop-reset"><button type="button" class="btn btn-sm" data-reset-view>Görünümü sıfırla</button></p>
+      <p class="pop-reset"><button type="button" class="btn btn-sm" data-reset-view>Görünümü sıfırla</button><button type="button" class="btn btn-sm" data-reset-pos>Konumu sıfırla</button></p>
+      <p class="pop-note">Altyazıyı videoda tutamacından sürükleyerek taşıyabilirsin; köşe, genişlik ve satır aralığı Tüm ayarlar'da.</p>
     </div>
 
     <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" hidden>
@@ -240,7 +272,7 @@
         </label>
       </div>
       <button type="button" id="open-setup" class="btn btn-block pop-setup">AI'yi kur ve optimize et</button>
-      <p class="pop-note">Kurulum ayrı sekmede açılır: modeli indirir, hızını ölçer ve ayarları buna göre seçer.</p>
+      <p class="pop-note" id="setup-status" aria-live="polite">Kurulum ayrı sekmede açılır: modeli indirir, hızını ölçer ve ayarları buna göre seçer.</p>
     </div>
   </main>
 
@@ -259,5 +291,7 @@
   <script src="../shared/shell.js"></script>
   <script src="../shared/controls.js"></script>
   <script src="popup.js"></script>
+  <script src="account.js"></script>
+  <script src="diag.js"></script>
 </body>
 </html>

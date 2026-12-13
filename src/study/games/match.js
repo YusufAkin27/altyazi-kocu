@@ -89,7 +89,7 @@
       left = right = null;
       if (a.word.id === b.word.id) {
         const firstTry = !missed.has(a.word.id);
-        api.record(a.word, firstTry);
+        const result = api.record(a.word, firstTry, { game: "match" });
         for (const t of [a, b]) {
           t.gone = true;
           t.el.disabled = true;
@@ -97,7 +97,10 @@
         }
         const li = el("li", "word-item");
         li.append(api.wordLine(a.word, { translation: true }));
-        if (!firstTry) li.append(el("span", "badge badge-warning", "karıştırıldı"));
+        const tags = el("span", "word-tags");
+        if (!firstTry) tags.append(el("span", "badge badge-warning", "karıştırıldı"));
+        tags.append(api.scoreChip(result));
+        li.append(tags);
         done.append(li);
         doneTitle.hidden = false;
         remaining--;
@@ -166,7 +169,10 @@
     desc: "Karışık duran kelimeleri çevirileriyle eşleştir. Süre ve hata sayılır.",
     keys: ["1–6", "A–F"],
     min: 4,
+    skill: "recognize",
     group: true,
+    distinct: true,
+    boardMax: () => 6,
     usable: () => true,
     mount
   });

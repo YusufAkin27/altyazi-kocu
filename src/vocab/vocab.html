@@ -6,6 +6,7 @@
   <title>Kelime Defteri | Altyazı Koçu</title>
   <script src="../shared/theme.js"></script>
   <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="../shared/demos.css">
   <link rel="stylesheet" href="vocab.css">
 </head>
 <body data-page="vocab">
@@ -16,7 +17,7 @@
         <header class="page-head">
           <div class="page-head-text">
             <h1>Kelime Defteri</h1>
-            <p class="lead">İzlerken işaretlediğin kelimeler, geçtikleri cümleyle birlikte.</p>
+            <p class="lead">İzlerken işaretlediğin kelimeler, geçtikleri cümleyle ve öğrenme puanlarıyla birlikte.</p>
           </div>
           <div class="page-actions">
             <button type="button" class="btn btn-ghost" data-export="csv" title="Bilmediklerimi Anki'ye uygun CSV olarak indir"><span data-icon="download" data-icon-size="16"></span>CSV</button>
@@ -43,6 +44,8 @@
               <option value="oldest">En eski</option>
               <option value="alpha">Alfabetik</option>
               <option value="count">En çok karşılaşılan</option>
+              <option value="score">Öğrenmeye en yakın</option>
+              <option value="wrong">En zorlanılan</option>
             </select>
           </div>
         </section>
@@ -60,17 +63,20 @@
         </section>
 
         <section id="empty" class="first-run" hidden>
+          <div class="first-run-text">
           <h2>Defter henüz boş</h2>
           <p class="lead">Kelimeler izlerken eklenir, burada tekrar edilir.</p>
           <ol class="steps">
             <li>Netflix'te ya da altyazılı video oynatan başka bir sitede bir bölüm aç ve oynatıcının altyazısını etkinleştir.</li>
             <li>Altyazıda bilmediğin kelimeye sol tıkla. Video durur, çevirisi küçük bir kartta açılır ve kelime bilmediklerine eklenir.</li>
-            <li>Zaten bildiğin kelimeleri kartta <strong>Biliyorum</strong> ile işaretle; altyazıda sade görünürler. Yalnızca çeviriye bakmak için kelimeye sağ tıkla.</li>
+            <li>Kelimeleri <a href="../study/study.html">Çalış</a> bölümündeki oyunlarla öğren: doğru cevaplar kelimenin puanını artırır, 100 puana ulaşan kelime kendiliğinden bildiklerine geçer. Yalnızca çeviriye bakmak için kelimeye sağ tıkla.</li>
           </ol>
           <div class="cluster">
             <a class="btn" href="../help/help.html">Nasıl çalışır?</a>
             <button type="button" class="btn btn-ghost" data-import><span data-icon="upload" data-icon-size="16"></span>JSON yedeğini içe aktar</button>
           </div>
+          </div>
+          <div class="first-run-scene"><div data-demo="click"></div></div>
         </section>
       </div>
     </main>
@@ -79,6 +85,7 @@
   <script src="../shared/settings.js"></script>
   <script src="../shared/shell.js"></script>
   <script src="../shared/data.js"></script>
+  <script src="../shared/demos.js"></script>
   <script src="vocab.js"></script>
 </body>
 </html>

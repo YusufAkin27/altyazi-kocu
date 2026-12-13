@@ -20,22 +20,28 @@
   border-bottom: 1px solid var(--border);
 }
 .entry-head, .entry-context { min-width: 0; }
+/* Liste değişimi: satırlar hafifçe yükselerek gelir; ilk birkaç satır kademeli. */
+.entry { animation: ak-enter var(--dur-2) var(--ease-in) both; }
+.entry:nth-child(2) { animation-delay: 25ms; }
+.entry:nth-child(3) { animation-delay: 50ms; }
+.entry:nth-child(n + 4):nth-child(-n + 8) { animation-delay: 75ms; }
 .entry-word {
-  font-size: var(--fs-xl);
-  font-weight: 650;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+  font-family: var(--font-word);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
   overflow-wrap: anywhere;
 }
-.entry-translation { margin-top: 2px; font-size: 15px; overflow-wrap: anywhere; }
+.entry-translation { margin-top: 3px; color: var(--accent-text); font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
 .entry-alts { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
-.entry-sentence { font-size: 15px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.entry-sentence { font-family: var(--font-word); font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .entry-sentence-tr { margin-top: 2px; color: var(--text-muted); white-space: pre-line; overflow-wrap: anywhere; }
 .entry-examples { margin-top: var(--s3); padding-left: var(--s3); border-left: 2px solid var(--border); }
 .example { display: block; }
 .example + .example { margin-top: 6px; }
-.example-text { display: block; overflow-wrap: anywhere; }
+.example-text { display: block; font-family: var(--font-word); font-size: 15px; overflow-wrap: anywhere; }
 .example-tr { display: block; color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
 .entry-meta {
@@ -69,24 +75,31 @@ a.entry-source:hover { color: var(--accent-text); }
   overflow: hidden;
 }
 .entry-note::placeholder { color: var(--text-faint); opacity: 1; }
-.entry-note:hover { border-color: var(--border); }
+.entry-note:hover { border-color: var(--control-border); }
 .entry-note:focus-visible { outline: none; border-color: var(--focus); background: var(--bg); }
 .has-note .entry-note { border-color: var(--border); background: var(--bg-subtle); }
 
 .entry-actions { display: flex; align-items: flex-start; gap: var(--s2); }
-.entry-state button[aria-pressed="true"] { box-shadow: var(--shadow-1); }
-.entry-state button:first-child[aria-pressed="true"] { box-shadow: var(--shadow-1), inset 0 -2px 0 var(--accent); }
+/* Öğrenme puanı: çubuk + sayı; altında bugünlük sınır notu ve Çalış bağlantısı. */
+.entry-progress { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: space-between; gap: 2px var(--s3); width: 190px; padding-top: 5px; }
+.entry-progress[hidden] { display: none; }
+.entry-score { grid-column: 1 / -1; width: 100%; }
+.entry-capped { grid-column: 1; justify-self: start; color: var(--warning); font-size: var(--fs-xs); font-weight: 600; }
+.entry-study { grid-column: 2; justify-self: end; color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; }
+.entry-study:hover { text-decoration: underline; }
+.entry-demote { white-space: nowrap; }
+.entry-mastered { color: var(--success); }
 .entry-remove:hover { color: var(--danger); background: var(--danger-soft); }
 
 /* Bildiklerim: çoğunda çeviri ve cümle boş; satırlar kalabalık etmesin. */
 .list--compact .entry { padding: var(--s3) 0; align-items: center; }
-.list--compact .entry-word { font-size: var(--fs-lg); }
+.list--compact .entry-word { font-size: 18px; }
 .list--compact .entry-translation { font-size: var(--fs-md); color: var(--text-muted); }
 .list--compact .entry-alts,
 .list--compact .entry-sentence-tr,
 .list--compact .entry-examples,
 .list--compact .entry-note { display: none; }
-.list--compact .entry-sentence { font-size: var(--fs-md); color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.list--compact .entry-sentence { font-size: 15px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .list--compact .entry-meta { margin-top: 2px; }
 .list--compact .entry-actions { align-items: center; }
 
@@ -94,7 +107,34 @@ a.entry-source:hover { color: var(--accent-text); }
 
 /* ---------- ilk açılış ---------- */
 
-.first-run { max-width: 640px; margin-top: var(--s8); }
+.first-run {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+  gap: var(--s5) var(--s8);
+  align-items: start;
+  margin-top: var(--s7);
+}
+.first-run-scene { min-width: 0; }
+@media (max-width: 1000px) {
+  .first-run { grid-template-columns: minmax(0, 1fr); }
+  .first-run-scene { max-width: 460px; }
+}
+
+/* Yükleme: liste dolana kadar iki satırlı iskelet (çok kısa yüklemede görünmesin diye gecikmeli). */
+.app-content:has(> #list:empty):has(> #empty[hidden]):has(> #no-match[hidden]) #list::before,
+.app-content:has(> #list:empty):has(> #empty[hidden]):has(> #no-match[hidden]) #list::after {
+  content: "";
+  display: block;
+  height: 14px;
+  margin-top: var(--s5);
+  border-radius: 3px;
+  background: var(--bg-inset);
+  opacity: 0;
+  animation: vocab-skel 1.6s ease-in-out 0.4s infinite;
+}
+.app-content:has(> #list:empty):has(> #empty[hidden]):has(> #no-match[hidden]) #list::before { width: 220px; }
+.app-content:has(> #list:empty):has(> #empty[hidden]):has(> #no-match[hidden]) #list::after { width: 130px; margin-top: 10px; background: var(--accent-soft); }
+@keyframes vocab-skel { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 .first-run h2 { font-size: var(--fs-xl); }
 .steps { margin: var(--s5) 0 var(--s6); counter-reset: step; }
 .steps li {
@@ -135,6 +175,7 @@ a.entry-source:hover { color: var(--accent-text); }
   .page-actions .btn-ghost { flex: 1; padding-left: var(--s2); padding-right: var(--s2); }
   .entry { grid-template-columns: minmax(0, 1fr); }
   .entry-actions { grid-column: 1; grid-row: auto; justify-content: space-between; align-items: center; }
-  .entry-word { font-size: 18px; }
+  .entry-progress { flex: 1 1 auto; width: auto; padding-top: 0; }
+  .entry-word { font-size: 21px; }
   .tabs { gap: var(--s4); }
 }

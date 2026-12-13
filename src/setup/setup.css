@@ -76,6 +76,18 @@
 .prose { max-width: 68ch; color: var(--text-muted); }
 .prose p + p { margin-top: var(--s3); }
 
+/* ---------- kurulum sonucu + AI'yi kaldır ---------- */
+
+.setup-result { max-width: 68ch; margin-top: var(--s4); }
+.remove-done { max-width: 68ch; margin-top: var(--s4); }
+.remove-disk { margin-top: var(--s5); }
+.remove-disk h3 { margin-bottom: var(--s2); color: var(--text); }
+.remove-disk * + h3 { margin-top: var(--s5); }
+.remove-disk strong { color: var(--text); }
+.remove-steps { margin: var(--s3) 0; padding-left: 22px; list-style: decimal; }
+.remove-steps li + li { margin-top: var(--s2); }
+.remove-actions { margin-top: var(--s3); }
+
 @media (max-width: 560px) {
   .step { padding-left: 38px; }
   .step-head { flex-wrap: wrap; gap: var(--s1) var(--s3); }
