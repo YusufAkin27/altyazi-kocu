@@ -18,7 +18,7 @@
 
   const NUMS = {
     fontScale: [0.7, 1.6], translationScale: [0.5, 1.2], bgOpacity: [0, 1],
-    offsetY: [4, 40], fontWeight: [400, 800]
+    offsetY: [4, 40], fontWeight: [400, 800], speechRate: [0.5, 1.3]
   };
   const ENUMS = {
     position: ["bottom", "top"], fontFamily: ["sans", "serif"],

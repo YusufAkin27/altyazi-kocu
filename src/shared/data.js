@@ -7,8 +7,9 @@
   const { str, el } = AK;
   const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
+  // Kimlik yerel ayardan bağımsız olmalı: Türkçe Chrome'da toLocaleLowerCase "It" → "ıt" üretir.
   function normalizeId(word) {
-    return String(word).toLocaleLowerCase().normalize("NFC")
+    return String(word).toLowerCase().normalize("NFC")
       .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
   }
 

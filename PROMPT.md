@@ -449,6 +449,32 @@ Tur uzunluğu 10 kelime (ayar: 5 / 10 / 20). Yeterli kelime yoksa (oyuna göre e
 ve `box` 5'e ulaşan kelimeler için "Artık biliyorum olarak işaretle" önerisi (tek tek ya da hepsi).
 Animasyonlar kısa ve sakin; `prefers-reduced-motion`'da yok. Görsel dil 0.14 tasarım sistemiyle aynı; oyun ekranları 360 px'te de rahat oynanır.
 
+### 0.17 Seslendirme (sonradan eklendi, önceliklidir)
+
+Kullanıcı altyazıdaki kelimeyi seslendirebilmeli: kelimeye sol tıklayınca hem bilmediklerine eklenir
+hem kart açılır hem de kelime okunur; kartta ayrıca seslendirme düğmesi bulunur.
+
+**Yeni ayarlar:** `speakOnClick: true` (kelime kartı açılınca kelimeyi otomatik oku — sol ve sağ tıkta),
+`speechRate: 0.9` (0.5 – 1.3).
+
+**Service worker:** manifest'e `"tts"` izni. Yeni mesajlar:
+| İstek | Yanıt |
+|---|---|
+| `{type:"speak", text, lang, rate?}` | `{ok}` — `chrome.tts.speak(text, {lang, rate, enqueue:false})`; metin ≤ 300 karakter; önce süren konuşma kesilir |
+| `{type:"stopSpeak"}` | `{ok}` — `chrome.tts.stop()` |
+`lang` kaynak dil kodu (bilinmiyorsa `settings.learnLang`). O dil için ses yoksa `{ok:false, code:"no-voice"}`
+(`chrome.tts.getVoices()` ile denetlenir). Seslendirme tarayıcının yerleşik seslerini kullanır; AI gerektirmez.
+(chrome.tts tercih edilir çünkü yabancı sitelerin iframe'lerinde `speechSynthesis` güvenilir değildir.)
+
+**Content — kelime kartı:** kelimenin yanında hoparlör düğmesi (kelimeyi okur); bağlam cümlesinin
+yanında küçük ikinci düğme (cümleyi okur); örnek cümlelerin yanında da olabilir. Kart açıkken klavye:
+`S` = kelimeyi seslendir (`KeyS`, yalnızca kart açıkken yutulur). `speakOnClick` açıksa kart açılır
+açılmaz kelime bir kez okunur. Okuma sırasında düğme "çalıyor" durumunu gösterir; kart kapanınca ya da
+video yeniden oynayınca `stopSpeak`. `no-voice` durumunda düğme soluk + "Bu dil için ses bulunamadı" ipucu, hata toast'ı yok.
+
+**Arayüz:** Ayarlar ve popup'ta "Kelimeye tıklayınca seslendir" anahtarı ve "Okuma hızı" kaydırıcısı;
+Yardım'da kısa açıklama.
+
 ## 1. Ürün
 
 Netflix'te dizi/film izlerken dil öğrenmeye yarayan bir Chrome eklentisi (Manifest V3).
@@ -544,7 +570,8 @@ Her dosya bu sabiti kendi içinde kopyalar (ortak modül yok).
   count: 1                      // aynı kelime tekrar kaydedildikçe artar
 }
 ```
-Normalize kuralı (id): `word.toLocaleLowerCase().normalize("NFC")`, baştaki/sondaki harf-rakam
+Normalize kuralı (id): `word.toLowerCase().normalize("NFC")` (**`toLocaleLowerCase` kullanma** — Türkçe
+yerel ayarlı Chrome'da "It" → "ıt" üretir ve kimlikler bozulur), baştaki/sondaki harf-rakam
 olmayan karakterler atılır (regex: `/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu`). İçteki kesme işareti ve tire korunur (don't, well-known).
 
 ## 5. Service worker mesaj API'si (Agent C sağlar; B ve D kullanır)

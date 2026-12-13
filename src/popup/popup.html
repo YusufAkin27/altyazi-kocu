@@ -4,94 +4,87 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Altyazı Koçu</title>
+  <script src="../shared/theme.js"></script>
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="popup.css">
 </head>
-<body>
-  <header class="head">
-    <div class="head-text">
+<body class="popup">
+  <header class="pop-head">
+    <span id="brand-mark" class="pop-mark"></span>
+    <div class="pop-head-text">
       <h1>Altyazı Koçu</h1>
       <p id="status-line">Netflix ve altyazılı video oynatan diğer sitelerde çalışır.</p>
     </div>
-    <input type="checkbox" role="switch" class="sw sw-lg" id="enabled" data-key="enabled" aria-label="Eklenti açık">
+    <input type="checkbox" role="switch" class="switch switch-lg" id="enabled" data-key="enabled" aria-label="Eklenti açık">
   </header>
 
-  <div class="tabs" role="tablist" aria-label="Ayar bölümleri">
-    <button type="button" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true">Genel</button>
-    <button type="button" role="tab" id="tab-view" aria-controls="panel-view" aria-selected="false" tabindex="-1">Görünüm</button>
-    <button type="button" role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false" tabindex="-1">Cihaz içi AI</button>
+  <div class="tabs pop-tabs" role="tablist" aria-label="Ayar bölümleri">
+    <button type="button" class="tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true">Genel</button>
+    <button type="button" class="tab" role="tab" id="tab-view" aria-controls="panel-view" aria-selected="false" tabindex="-1">Görünüm</button>
+    <button type="button" class="tab" role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false" tabindex="-1">Cihaz içi AI</button>
   </div>
 
-  <main id="body">
+  <main id="body" class="pop-body">
     <div role="tabpanel" id="panel-general" aria-labelledby="tab-general">
-      <section class="group" aria-label="Site ve dil">
+      <div class="rows">
         <label class="row" id="site-row">
           <span class="row-text">
-            <span class="row-title">Bu sitede kapalı</span>
-            <span class="row-sub" id="site-host">Site okunuyor</span>
+            <span class="row-label">Bu sitede kapalı</span>
+            <span class="row-desc" id="site-host">Site okunuyor</span>
           </span>
-          <input type="checkbox" role="switch" class="sw" id="site-off" disabled>
+          <input type="checkbox" role="switch" class="switch" id="site-off" disabled>
         </label>
         <label class="row" for="learnLang">
-          <span class="row-text"><span class="row-title">Öğrendiğim dil</span></span>
-          <select id="learnLang"></select>
+          <span class="row-text"><span class="row-label">Öğrendiğim dil</span></span>
+          <select id="learnLang" class="select select-sm" data-lang="learnLang"></select>
         </label>
         <label class="row" for="targetLang">
-          <span class="row-text"><span class="row-title">Çeviri dili</span></span>
-          <select id="targetLang"></select>
+          <span class="row-text"><span class="row-label">Çeviri dili</span></span>
+          <select id="targetLang" class="select select-sm" data-lang="targetLang"></select>
         </label>
-      </section>
+        <label class="row">
+          <span class="row-text"><span class="row-label">Cümle sonunda otomatik dur</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="autoPause">
+        </label>
+        <label class="row">
+          <span class="row-text"><span class="row-label">Kelimeye tıklayınca durdur</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="pauseOnWordClick">
+        </label>
+        <label class="row">
+          <span class="row-text"><span class="row-label">Sol tıkla bilmediklerime ekle</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="clickToSave">
+        </label>
+        <label class="row">
+          <span class="row-text"><span class="row-label">Kelimeye tıklayınca seslendir</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="speakOnClick">
+        </label>
+      </div>
 
-      <section class="group" aria-labelledby="h-play">
-        <h2 id="h-play">Oynatma</h2>
-        <label class="row">
-          <span class="row-text">
-            <span class="row-title">Cümle sonunda otomatik dur</span>
-            <span class="row-sub">Her altyazı cümlesi bitince video duraklar.</span>
-          </span>
-          <input type="checkbox" role="switch" class="sw" data-key="autoPause">
-        </label>
-        <label class="row">
-          <span class="row-text"><span class="row-title">Kelimeye tıklayınca durdur</span></span>
-          <input type="checkbox" role="switch" class="sw" data-key="pauseOnWordClick">
-        </label>
-        <label class="row">
-          <span class="row-text">
-            <span class="row-title">Kelimeye sol tıklayınca bilmediklerime ekle</span>
-            <span class="row-sub">Kapalıyken sol tık da yalnızca çevirir.</span>
-          </span>
-          <input type="checkbox" role="switch" class="sw" data-key="clickToSave">
-        </label>
-      </section>
-
-      <section class="group" aria-labelledby="h-keys">
-        <h2 id="h-keys">Kısayollar</h2>
+      <details class="pop-more">
+        <summary>Kısayollar ve önbellek</summary>
         <dl class="keys">
           <div><dt><kbd>A</kbd></dt><dd>Önceki cümle</dd></div>
           <div><dt><kbd>D</kbd></dt><dd>Sonraki cümle</dd></div>
           <div><dt><kbd>W</kbd></dt><dd>Cümleyi tekrarla</dd></div>
           <div><dt><kbd>Q</kbd></dt><dd>Otomatik dur</dd></div>
           <div><dt><kbd>E</kbd></dt><dd>Çeviriyi gizle</dd></div>
-          <div><dt><kbd>R</kbd></dt><dd>Bulanık çeviriyi aç</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>Bulanığı aç</dd></div>
           <div class="keys-wide"><dt><kbd class="kbd-wide">Sol tık</kbd></dt><dd>Çevir ve bilmediklerime ekle</dd></div>
           <div class="keys-wide"><dt><kbd class="kbd-wide">Sağ tık</kbd></dt><dd>Yalnızca çevir</dd></div>
         </dl>
-      </section>
-
-      <section class="group" aria-labelledby="h-cache">
-        <h2 id="h-cache">Önbellek</h2>
-        <div class="row row-static">
+        <div class="row pop-cache">
           <span class="row-text">
-            <span class="row-title"><span id="cache-count">0</span> kelime önbellekte</span>
-            <span class="row-sub">Bir kez sorgulanan kelime yeniden indirilmez.</span>
+            <span class="row-label"><span id="cache-count">0</span> kelime önbellekte</span>
+            <span class="row-desc">Bir kez bakılan kelime yeniden indirilmez.</span>
           </span>
-          <button type="button" id="clear-cache" class="btn-small">Önbelleği temizle</button>
+          <button type="button" id="clear-cache" class="btn btn-sm">Önbelleği temizle</button>
         </div>
-      </section>
+      </details>
     </div>
 
     <div role="tabpanel" id="panel-view" aria-labelledby="tab-view" hidden>
-      <div class="preview-wrap">
-        <div class="preview" id="preview" data-ak-position="bottom" data-ak-shadow="on" aria-label="Altyazı önizlemesi" role="img">
+      <div class="pop-preview">
+        <div class="preview" data-preview data-ak-position="bottom" data-ak-shadow="on" aria-label="Altyazı önizlemesi" role="img">
           <div class="pv-box">
             <p class="pv-original">It was pure <span class="pv-unknown">serendipity</span>, <span class="pv-new">darling</span>.</p>
             <p class="pv-translation">Tamamen tesadüftü, canım.</p>
@@ -99,168 +92,172 @@
         </div>
       </div>
 
-      <section class="group" aria-labelledby="h-themes">
-        <h2 id="h-themes">Hazır temalar <span id="theme-custom" class="theme-custom" hidden>Özel</span></h2>
-        <div class="themes" id="themes"></div>
-      </section>
+      <h2 class="subhead">Hazır temalar <span class="badge badge-accent" data-preset-custom hidden>Özel</span></h2>
+      <div class="presets" data-presets></div>
 
-      <section class="group" aria-labelledby="h-text">
-        <h2 id="h-text">Metin</h2>
+      <h2 class="subhead">Metin</h2>
+      <div class="rows">
         <div class="row row-slider">
-          <label class="row-title" for="s-fontScale">Yazı boyutu</label>
-          <input type="range" id="s-fontScale" data-num="fontScale" data-fmt="pct" min="0.7" max="1.6" step="0.05">
-          <output id="o-fontScale" for="s-fontScale"></output>
+          <label class="row-label" for="s-fontScale">Yazı boyutu</label>
+          <input type="range" class="range" id="s-fontScale" data-num="fontScale" data-fmt="pct" step="0.05">
+          <output class="range-value" data-out="fontScale" for="s-fontScale"></output>
         </div>
         <div class="row row-slider">
-          <label class="row-title" for="s-translationScale">Çeviri boyutu</label>
-          <input type="range" id="s-translationScale" data-num="translationScale" data-fmt="pct" min="0.5" max="1.2" step="0.05">
-          <output id="o-translationScale" for="s-translationScale"></output>
+          <label class="row-label" for="s-translationScale">Çeviri boyutu</label>
+          <input type="range" class="range" id="s-translationScale" data-num="translationScale" data-fmt="pct" step="0.05">
+          <output class="range-value" data-out="translationScale" for="s-translationScale"></output>
         </div>
-        <div class="row row-static">
-          <span class="row-text"><span class="row-title" id="l-fontFamily">Yazı tipi</span></span>
-          <div class="seg" data-seg="fontFamily" role="group" aria-labelledby="l-fontFamily">
-            <button type="button" data-value="sans" class="seg-sans">Düz</button>
+        <div class="row">
+          <span class="row-text"><span class="row-label" id="l-fontFamily">Yazı tipi</span></span>
+          <div class="seg seg-sm" data-seg="fontFamily" role="group" aria-labelledby="l-fontFamily">
+            <button type="button" data-value="sans">Düz</button>
             <button type="button" data-value="serif" class="seg-serif">Tırnaklı</button>
           </div>
         </div>
         <div class="row row-slider">
-          <label class="row-title" for="s-fontWeight">Kalınlık</label>
-          <input type="range" id="s-fontWeight" data-num="fontWeight" data-fmt="weight" min="400" max="800" step="100">
-          <output id="o-fontWeight" for="s-fontWeight"></output>
+          <label class="row-label" for="s-fontWeight">Kalınlık</label>
+          <input type="range" class="range" id="s-fontWeight" data-num="fontWeight" data-fmt="weight" step="100">
+          <output class="range-value" data-out="fontWeight" for="s-fontWeight"></output>
         </div>
-      </section>
+      </div>
 
-      <section class="group" aria-labelledby="h-box">
-        <h2 id="h-box">Kutu</h2>
+      <h2 class="subhead">Kutu ve konum</h2>
+      <div class="rows">
         <div class="row row-slider">
-          <label class="row-title" for="s-bgOpacity">Zemin opaklığı</label>
-          <input type="range" id="s-bgOpacity" data-num="bgOpacity" data-fmt="pct" min="0" max="1" step="0.05">
-          <output id="o-bgOpacity" for="s-bgOpacity"></output>
+          <label class="row-label" for="s-bgOpacity">Zemin opaklığı</label>
+          <input type="range" class="range" id="s-bgOpacity" data-num="bgOpacity" data-fmt="pct" step="0.05">
+          <output class="range-value" data-out="bgOpacity" for="s-bgOpacity"></output>
         </div>
         <label class="row">
-          <span class="row-text">
-            <span class="row-title">Metin gölgesi</span>
-            <span class="row-sub">Zemin saydamken yazıyı okunur tutar.</span>
-          </span>
-          <input type="checkbox" role="switch" class="sw" data-key="textShadow">
+          <span class="row-text"><span class="row-label">Metin gölgesi</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="textShadow">
         </label>
-        <div class="row row-static">
-          <span class="row-text"><span class="row-title" id="l-position">Konum</span></span>
-          <div class="seg" data-seg="position" role="group" aria-labelledby="l-position">
+        <div class="row">
+          <span class="row-text"><span class="row-label" id="l-position">Konum</span></span>
+          <div class="seg seg-sm" data-seg="position" role="group" aria-labelledby="l-position">
             <button type="button" data-value="bottom">Altta</button>
             <button type="button" data-value="top">Üstte</button>
           </div>
         </div>
         <div class="row row-slider">
-          <label class="row-title" for="s-offsetY">Kenardan uzaklık</label>
-          <input type="range" id="s-offsetY" data-num="offsetY" data-fmt="raw" min="4" max="40" step="1">
-          <output id="o-offsetY" for="s-offsetY"></output>
+          <label class="row-label" for="s-offsetY">Kenardan uzaklık</label>
+          <input type="range" class="range" id="s-offsetY" data-num="offsetY" data-fmt="raw" step="1">
+          <output class="range-value" data-out="offsetY" for="s-offsetY"></output>
         </div>
-      </section>
+      </div>
 
-      <section class="group" aria-labelledby="h-colors">
-        <h2 id="h-colors">Renkler</h2>
-        <div class="color-row" data-color="originalColor">
-          <span class="row-title" id="c-originalColor">Orijinal</span>
-          <span class="swatches" role="group" aria-labelledby="c-originalColor"></span>
+      <h2 class="subhead">Renkler</h2>
+      <div class="rows">
+        <div class="row" data-color="originalColor" data-color-label="Orijinal">
+          <span class="row-text"><span class="row-label">Orijinal</span></span>
+          <span class="swatches" role="group" aria-label="Orijinal satır rengi"></span>
         </div>
-        <div class="color-row" data-color="translationColor">
-          <span class="row-title" id="c-translationColor">Çeviri</span>
-          <span class="swatches" role="group" aria-labelledby="c-translationColor"></span>
+        <div class="row" data-color="translationColor" data-color-label="Çeviri">
+          <span class="row-text"><span class="row-label">Çeviri</span></span>
+          <span class="swatches" role="group" aria-label="Çeviri satırı rengi"></span>
         </div>
-        <div class="color-row" data-color="colorUnknown">
-          <span class="row-title" id="c-colorUnknown">Bilmiyorum</span>
-          <span class="swatches" role="group" aria-labelledby="c-colorUnknown"></span>
+        <div class="row" data-color="colorUnknown" data-color-label="Bilmiyorum">
+          <span class="row-text"><span class="row-label">Bilmiyorum</span></span>
+          <span class="swatches" role="group" aria-label="Bilmiyorum rengi"></span>
         </div>
-        <div class="color-row" data-color="colorNew">
-          <span class="row-title" id="c-colorNew">Yeni</span>
-          <span class="swatches" role="group" aria-labelledby="c-colorNew"></span>
+        <div class="row" data-color="colorNew" data-color-label="Yeni">
+          <span class="row-text"><span class="row-label">Yeni</span></span>
+          <span class="swatches" role="group" aria-label="Yeni işareti rengi"></span>
         </div>
-      </section>
+      </div>
 
-      <section class="group" aria-labelledby="h-lines">
-        <h2 id="h-lines">Satırlar ve işaretler</h2>
+      <h2 class="subhead">Satırlar ve işaretler</h2>
+      <p class="legend" data-legend aria-label="Altyazıdaki kelime renkleri">
+        <span class="legend-item"><span class="wordmark-new">yeni</span></span>
+        <span class="legend-item"><span class="wordmark-unknown">bilmiyorum</span></span>
+        <span class="legend-item"><span>biliyorum</span></span>
+      </p>
+      <div class="rows">
         <label class="row">
-          <span class="row-text"><span class="row-title">Orijinal satır</span></span>
-          <input type="checkbox" role="switch" class="sw" data-key="showOriginal">
+          <span class="row-text"><span class="row-label">Orijinal satır</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="showOriginal">
         </label>
         <label class="row">
-          <span class="row-text"><span class="row-title">Çeviri satırı</span></span>
-          <input type="checkbox" role="switch" class="sw" data-key="showTranslation">
+          <span class="row-text"><span class="row-label">Çeviri satırı</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="showTranslation">
         </label>
         <label class="row">
           <span class="row-text">
-            <span class="row-title">Çeviriyi bulanık göster</span>
-            <span class="row-sub">Üstüne gelince açılır, sonraki cümleye kadar açık kalır.</span>
+            <span class="row-label">Çeviriyi bulanık göster</span>
+            <span class="row-desc">Üstüne gelince açılır, sonraki cümleye kadar açık kalır.</span>
           </span>
-          <input type="checkbox" role="switch" class="sw" data-key="blurTranslation">
+          <input type="checkbox" role="switch" class="switch" data-key="blurTranslation">
         </label>
         <label class="row">
-          <span class="row-text"><span class="row-title">Sitenin kendi altyazısını gizle</span></span>
-          <input type="checkbox" role="switch" class="sw" data-key="hideNative">
+          <span class="row-text"><span class="row-label">Sitenin kendi altyazısını gizle</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="hideNative">
         </label>
-        <p class="legend" id="legend" aria-label="Altyazıdaki kelime renkleri">
-          <span class="lg lg-new">yeni</span>
-          <span class="lg lg-unknown">bilmiyorum</span>
-          <span class="lg lg-known">biliyorum</span>
-        </p>
         <label class="row">
-          <span class="row-text"><span class="row-title">Bilmediğim kelimeleri vurgula</span></span>
-          <input type="checkbox" role="switch" class="sw" data-key="highlightSaved">
+          <span class="row-text"><span class="row-label">Bilmediğim kelimeleri vurgula</span></span>
+          <input type="checkbox" role="switch" class="switch" data-key="highlightSaved">
         </label>
         <label class="row">
           <span class="row-text">
-            <span class="row-title">Yeni kelimeleri işaretle</span>
-            <span class="row-sub">Henüz işaretlemediğin kelimelerin altı çizilir.</span>
+            <span class="row-label">Yeni kelimeleri işaretle</span>
+            <span class="row-desc">Henüz işaretlemediğin kelimelerin altı çizilir.</span>
           </span>
-          <input type="checkbox" role="switch" class="sw" data-key="highlightNew">
+          <input type="checkbox" role="switch" class="switch" data-key="highlightNew">
         </label>
-        <button type="button" id="reset-view" class="btn-small btn-reset">Görünümü sıfırla</button>
-      </section>
+      </div>
+      <p class="pop-reset"><button type="button" class="btn btn-sm" data-reset-view>Görünümü sıfırla</button></p>
     </div>
 
     <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" hidden>
-      <section class="group" aria-labelledby="h-ai">
-        <h2 id="h-ai">Durum</h2>
-        <dl class="ai-summary">
-          <div><dt>Kelime yardımcısı (Gemini Nano)</dt><dd id="lm-status" aria-live="polite">Denetleniyor</dd></div>
-          <div><dt>Çeviri paketi <span id="tr-pair"></span></dt><dd id="tr-status" aria-live="polite">Denetleniyor</dd></div>
-          <div><dt>Son hız ölçümü</dt><dd id="bench">Henüz ölçülmedi</dd></div>
-        </dl>
-        <button type="button" id="open-setup" class="btn-primary">AI'yi kur ve optimize et</button>
-        <p class="ai-note">Kurulum ayrı bir sekmede açılır: modeli indirir, bu bilgisayardaki hızını ölçer ve ayarları buna göre seçer.</p>
-      </section>
-
-      <section class="group" aria-labelledby="h-ai-use">
-        <h2 id="h-ai-use">Kullanım</h2>
+      <div class="rows">
+        <div class="row">
+          <span class="row-text"><span class="row-label">Kelime yardımcısı (Gemini Nano)</span></span>
+          <span id="lm-status" class="badge" aria-live="polite">Denetleniyor</span>
+        </div>
+        <div class="row">
+          <span class="row-text"><span class="row-label">Çeviri paketi</span><span class="row-desc" id="tr-pair"></span></span>
+          <span id="tr-status" class="badge" aria-live="polite">Denetleniyor</span>
+        </div>
+        <div class="row">
+          <span class="row-text"><span class="row-label">Son hız ölçümü</span></span>
+          <span id="bench" class="small muted">Henüz ölçülmedi</span>
+        </div>
         <label class="row" id="ai-row">
           <span class="row-text">
-            <span class="row-title">Kelime kartında AI açıklaması</span>
-            <span class="row-sub" id="ai-row-sub">Model hazır olduğunda açılabilir.</span>
+            <span class="row-label">Kelime kartında AI açıklaması</span>
+            <span class="row-desc" id="ai-row-sub">Model hazır olduğunda açılabilir.</span>
           </span>
-          <input type="checkbox" role="switch" class="sw" id="aiEnabled" data-key="aiEnabled">
+          <input type="checkbox" role="switch" class="switch" id="aiEnabled" data-key="aiEnabled">
         </label>
         <label class="row" for="translationEngine">
           <span class="row-text">
-            <span class="row-title">Çeviri motoru</span>
-            <span class="row-sub" id="engine-note" hidden>Paket hazır olana kadar Google kullanılır.</span>
+            <span class="row-label">Çeviri motoru</span>
+            <span class="row-desc" id="engine-note" hidden>Paket hazır olana kadar Google kullanılır.</span>
           </span>
-          <select id="translationEngine">
+          <select id="translationEngine" class="select select-sm" data-select="translationEngine">
             <option value="google">Google</option>
             <option value="device">Cihaz içi</option>
           </select>
         </label>
-      </section>
+      </div>
+      <button type="button" id="open-setup" class="btn btn-block pop-setup">AI'yi kur ve optimize et</button>
+      <p class="pop-note">Kurulum ayrı sekmede açılır: modeli indirir, hızını ölçer ve ayarları buna göre seçer.</p>
     </div>
   </main>
 
-  <footer class="words" aria-labelledby="h-words">
+  <footer class="pop-foot" aria-labelledby="h-words">
     <h2 id="h-words"><span id="n-unknown" class="n-unknown">0</span> bilmediğim, <span id="n-known">0</span> bildiğim kelime</h2>
     <ul id="recent" class="recent"></ul>
-    <p id="recent-empty" class="hint" hidden>Altyazıda bir kelimeye tıkla, açılan kartta Bilmiyorum'a bas. Kelime burada görünür.</p>
-    <button type="button" id="open-vocab" class="btn-primary">Kelime Defterini Aç</button>
+    <p id="recent-empty" class="pop-hint" hidden>Altyazıda bir kelimeye tıkla; kelime bilmediklerine eklenir ve burada görünür.</p>
+    <div class="pop-actions">
+      <button type="button" id="open-vocab" class="btn btn-primary">Kelime Defteri</button>
+      <button type="button" id="open-settings" class="btn">Tüm ayarlar</button>
+      <button type="button" id="open-help" class="btn btn-icon" title="Yardım" aria-label="Yardım"><span data-icon="help"></span></button>
+    </div>
   </footer>
 
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/shell.js"></script>
+  <script src="../shared/controls.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

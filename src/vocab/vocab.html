@@ -4,107 +4,81 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kelime Defteri | Altyazı Koçu</title>
+  <script src="../shared/theme.js"></script>
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="vocab.css">
 </head>
-<body>
-  <div id="notebook" class="page">
-    <header class="top">
-      <div class="top-title">
-        <h1>Kelime Defteri</h1>
-        <p>Film ve dizilerde işaretlediğin kelimeler, geçtikleri cümleyle birlikte.</p>
+<body data-page="vocab">
+  <div class="app">
+    <nav id="app-nav" class="app-nav"></nav>
+    <main class="app-main">
+      <div class="app-content">
+        <header class="page-head">
+          <div class="page-head-text">
+            <h1>Kelime Defteri</h1>
+            <p class="lead">İzlerken işaretlediğin kelimeler, geçtikleri cümleyle birlikte.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-ghost" data-export="csv" title="Bilmediklerimi Anki'ye uygun CSV olarak indir"><span data-icon="download" data-icon-size="16"></span>CSV</button>
+            <button type="button" class="btn btn-ghost" data-export="json" title="Bütün defteri JSON olarak indir"><span data-icon="download" data-icon-size="16"></span>JSON</button>
+            <button type="button" class="btn btn-ghost" data-import title="Daha önce indirdiğin JSON dosyasını geri yükle"><span data-icon="upload" data-icon-size="16"></span>İçe aktar</button>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+            <a id="study-btn" class="btn btn-primary" href="../study/study.html">Çalışmaya başla</a>
+          </div>
+        </header>
+
+        <section class="controls" aria-label="Arama ve filtreler">
+          <div class="tabs" role="radiogroup" aria-label="Durum">
+            <label class="tab"><input type="radio" name="status" value="unknown" checked><span>Bilmediklerim</span><span class="tab-count" id="n-unknown">0</span></label>
+            <label class="tab"><input type="radio" name="status" value="known"><span>Bildiklerim</span><span class="tab-count" id="n-known">0</span></label>
+            <label class="tab"><input type="radio" name="status" value="all"><span>Tümü</span><span class="tab-count" id="n-all">0</span></label>
+          </div>
+          <div class="filters">
+            <input type="search" id="search" class="field field-search" placeholder="Kelime, çeviri, cümle ya da başlıkta ara" aria-label="Kelimelerde ara" autocomplete="off" spellcheck="false">
+            <select id="title-filter" class="select" aria-label="Dizi ya da filme göre filtrele">
+              <option value="">Tüm dizi ve filmler</option>
+            </select>
+            <select id="sort" class="select" aria-label="Sıralama">
+              <option value="newest">En yeni</option>
+              <option value="oldest">En eski</option>
+              <option value="alpha">Alfabetik</option>
+              <option value="count">En çok karşılaşılan</option>
+            </select>
+          </div>
+        </section>
+
+        <p id="result-info" class="result-info" aria-live="polite" hidden></p>
+
+        <ol id="list" class="list"></ol>
+        <button type="button" id="more" class="btn btn-block more" hidden>Daha fazla göster</button>
+
+        <section id="no-match" class="empty" hidden>
+          <span data-icon="search" data-icon-size="22"></span>
+          <h2 id="no-match-title">Eşleşen kelime yok</h2>
+          <p id="no-match-text">Arama ya da filtreler bütün kelimeleri eledi.</p>
+          <button type="button" id="clear-filters" class="btn">Bütün kelimeleri göster</button>
+        </section>
+
+        <section id="empty" class="first-run" hidden>
+          <h2>Defter henüz boş</h2>
+          <p class="lead">Kelimeler izlerken eklenir, burada tekrar edilir.</p>
+          <ol class="steps">
+            <li>Netflix'te ya da altyazılı video oynatan başka bir sitede bir bölüm aç ve oynatıcının altyazısını etkinleştir.</li>
+            <li>Altyazıda bilmediğin kelimeye sol tıkla. Video durur, çevirisi küçük bir kartta açılır ve kelime bilmediklerine eklenir.</li>
+            <li>Zaten bildiğin kelimeleri kartta <strong>Biliyorum</strong> ile işaretle; altyazıda sade görünürler. Yalnızca çeviriye bakmak için kelimeye sağ tıkla.</li>
+          </ol>
+          <div class="cluster">
+            <a class="btn" href="../help/help.html">Nasıl çalışır?</a>
+            <button type="button" class="btn btn-ghost" data-import><span data-icon="upload" data-icon-size="16"></span>JSON yedeğini içe aktar</button>
+          </div>
+        </section>
       </div>
-      <div class="top-actions">
-        <button type="button" id="study-btn" class="btn btn-primary">Çalışmaya başla</button>
-        <div class="data-actions">
-          <button type="button" id="export-csv" class="btn-quiet">CSV indir</button>
-          <button type="button" id="export-json" class="btn-quiet">JSON indir</button>
-          <button type="button" id="import-btn" class="btn-quiet">JSON içe aktar</button>
-          <input type="file" id="import-file" accept=".json,application/json" hidden>
-        </div>
-      </div>
-    </header>
-
-    <section class="controls" aria-label="Arama ve filtreler">
-      <div class="tabs" role="radiogroup" aria-label="Durum">
-        <label class="tab"><input type="radio" name="status" value="unknown" checked><span>Bilmediklerim <b id="n-unknown">0</b></span></label>
-        <label class="tab"><input type="radio" name="status" value="known"><span>Bildiklerim <b id="n-known">0</b></span></label>
-        <label class="tab"><input type="radio" name="status" value="all"><span>Tümü <b id="n-all">0</b></span></label>
-      </div>
-      <div class="filters">
-        <input type="search" id="search" class="field field-search" placeholder="Kelime, çeviri, cümle ya da başlıkta ara" aria-label="Kelimelerde ara" autocomplete="off" spellcheck="false">
-        <select id="title-filter" class="field" aria-label="Dizi ya da filme göre filtrele">
-          <option value="">Tüm dizi ve filmler</option>
-        </select>
-        <select id="sort" class="field" aria-label="Sıralama">
-          <option value="newest">En yeni</option>
-          <option value="oldest">En eski</option>
-          <option value="alpha">Alfabetik</option>
-          <option value="count">En çok karşılaşılan</option>
-        </select>
-      </div>
-    </section>
-
-    <p id="result-info" class="result-info" aria-live="polite" hidden></p>
-
-    <ol id="list" class="list"></ol>
-    <button type="button" id="more" class="more" hidden>Daha fazla göster</button>
-
-    <section id="no-match" class="blank" hidden>
-      <h2 id="no-match-title">Eşleşen kelime yok</h2>
-      <p id="no-match-text">Arama ya da filtreler bütün kelimeleri eledi.</p>
-      <button type="button" id="clear-filters" class="btn">Bütün kelimeleri göster</button>
-    </section>
-
-    <section id="empty" class="blank blank-empty" hidden>
-      <h2>Defter henüz boş</h2>
-      <p>Kelimeler izlerken kaydedilir, burada tekrar edilir.</p>
-      <ol class="steps">
-        <li>Netflix'te ya da altyazılı video oynatan başka bir sitede bir bölüm aç ve altyazıyı etkinleştir.</li>
-        <li>Altyazıda bilmediğin kelimeye tıkla. Video durur, kelimenin çevirisi küçük bir kartta açılır.</li>
-        <li>Kartta <strong>Bilmiyorum</strong>'a ya da Enter'a bas. Kelime, cümlesi ve sahnesiyle birlikte buraya gelir. Zaten bildiğin kelimeleri <strong>Biliyorum</strong> ile işaretlersen altyazıda sade görünürler.</li>
-      </ol>
-      <p class="blank-note">Daha önce dışa aktardığın bir defterin varsa yukarıdaki “JSON içe aktar” ile geri yükleyebilirsin.</p>
-    </section>
+    </main>
   </div>
 
-  <section id="study" class="study" aria-label="Çalışma modu" hidden>
-    <div class="study-bar"><div id="study-bar-fill"></div></div>
-    <header class="study-top">
-      <p id="study-progress" aria-live="polite"></p>
-      <button type="button" id="study-exit" class="btn-quiet">Çalışmayı bitir <kbd>Esc</kbd></button>
-    </header>
-
-    <div id="study-stage" class="study-stage">
-      <button type="button" id="study-card" class="card" aria-expanded="false">
-        <span id="study-word" class="card-word"></span>
-        <span id="study-hint" class="card-hint">Çeviriyi görmek için tıkla ya da <kbd>Space</kbd></span>
-        <span id="study-back" class="card-back" hidden>
-          <span id="study-translation" class="card-translation"></span>
-          <span id="study-alts" class="card-alts"></span>
-          <span id="study-sentence" class="card-sentence"></span>
-          <span id="study-sentence-tr" class="card-sentence-tr"></span>
-          <span id="study-examples" class="card-examples"></span>
-          <span id="study-note" class="card-note"></span>
-        </span>
-      </button>
-      <div class="study-actions">
-        <button type="button" id="study-again" class="btn btn-big">Tekrar <span class="keys"><kbd>1</kbd><kbd>←</kbd></span></button>
-        <button type="button" id="study-know" class="btn btn-big btn-primary">Biliyorum <span class="keys"><kbd>2</kbd><kbd>→</kbd></span></button>
-      </div>
-    </div>
-
-    <div id="study-done" class="study-done" hidden>
-      <h2 id="study-done-title"></h2>
-      <p id="study-done-text"></p>
-      <div class="study-actions">
-        <button type="button" id="study-retry" class="btn btn-big">Tekrar dediklerini çalış</button>
-        <button type="button" id="study-close" class="btn btn-big btn-primary">Deftere dön</button>
-      </div>
-    </div>
-  </section>
-
-  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
-
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/shell.js"></script>
+  <script src="../shared/data.js"></script>
   <script src="vocab.js"></script>
 </body>
 </html>

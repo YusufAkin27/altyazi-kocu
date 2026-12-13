@@ -2,7 +2,6 @@
   "use strict";
 
   const CHUNK = 60;
-  const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
   const $ = (id) => document.getElementById(id);
   const listEl = $("list");
@@ -11,7 +10,6 @@
   const titleSel = $("title-filter");
   const sortSel = $("sort");
   const resultInfo = $("result-info");
-  const notebook = $("notebook");
 
   let words = [];
   const state = { q: "", status: "unknown", title: "", sort: "newest" };
@@ -23,153 +21,18 @@
   const dateFmt = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" });
   const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
-  /* ---------- yardımcılar ---------- */
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text != null) node.textContent = text;
-    return node;
-  }
-
-  const str = (v) => (typeof v === "string" ? v : "");
+  const { el, str, send, toast, fail } = AK;
+  const { fmtTime, sourceName, safeUrl, fillSentence, fillExamples } = AK.data;
 
   function fold(s) {
     // "İ".toLowerCase() "i" + birleşen nokta üretir; aramada sorun çıkarmasın.
-    return String(s).toLowerCase().replace(/̇/g, "").normalize("NFC");
+    return String(s).toLowerCase().replace(/\u0307/g, "").normalize("NFC");
   }
-
-  function normalizeId(word) {
-    return String(word).toLocaleLowerCase().normalize("NFC")
-      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-  }
-
-  function safeUrl(u) {
-    try {
-      const parsed = new URL(String(u));
-      return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function fmtTime(sec) {
-    const s = Math.floor(Number(sec));
-    if (!Number.isFinite(s) || s <= 0) return "";
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const ss = String(s % 60).padStart(2, "0");
-    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-  }
-
-  function sourceName(w) {
-    if (str(w.title).trim()) return w.title.trim();
-    const href = safeUrl(w.url);
-    if (!href) return "";
-    return new URL(href).hostname.replace(/^www\./, "");
-  }
-
-  function escapeRe(s) {
-    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-  // Cümleyi düğümlere bölerek yazar; kelimenin ilk geçtiği yer <mark> olur.
-  function fillSentence(target, sentence, word) {
-    target.replaceChildren();
-    if (!sentence) return;
-    let match = null;
-    if (word) {
-      const core = escapeRe(word);
-      try {
-        match = new RegExp(`(?<![\\p{L}\\p{N}])${core}(?![\\p{L}\\p{N}])`, "iu").exec(sentence)
-          ?? new RegExp(core, "iu").exec(sentence);
-      } catch {
-        match = null;
-      }
-    }
-    if (!match || !match[0]) {
-      target.textContent = sentence;
-      return;
-    }
-    const start = match.index;
-    const end = start + match[0].length;
-    if (start > 0) target.append(document.createTextNode(sentence.slice(0, start)));
-    target.append(el("mark", "", sentence.slice(start, end)));
-    if (end < sentence.length) target.append(document.createTextNode(sentence.slice(end)));
-  }
-
-  function cleanExamples(raw) {
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((x) => x && typeof x === "object" && typeof x.text === "string" && x.text.trim())
-      .slice(0, 3)
-      .map((x) => ({ text: x.text.slice(0, 300), translation: str(x.translation).slice(0, 300) }));
-  }
-
-  // Örnek cümleleri (metin + varsa çevirisi) verilen kapsayıcıya yazar; boşsa kapsayıcıyı gizler.
-  function fillExamples(target, raw, word, itemTag) {
-    const examples = cleanExamples(raw);
-    target.replaceChildren();
-    target.hidden = examples.length === 0;
-    for (const ex of examples) {
-      const item = el(itemTag, "example");
-      const text = el("span", "example-text");
-      fillSentence(text, ex.text, word);
-      item.append(text);
-      if (ex.translation) item.append(el("span", "example-tr", ex.translation));
-      target.append(item);
-    }
-  }
-
-  async function send(msg) {
-    let res;
-    try {
-      res = await chrome.runtime.sendMessage(msg);
-    } catch {
-      throw new Error("Eklentiye ulaşılamadı. Sayfayı yenileyip yeniden dene.");
-    }
-    if (!res || res.ok !== true) throw new Error(str(res?.error) || "İşlem tamamlanamadı.");
-    return res;
-  }
-
-  /* ---------- bildirim ---------- */
-
-  function toast(message, opts = {}) {
-    const box = el("div", "toast" + (opts.error ? " toast-error" : ""));
-    box.append(el("span", "toast-text", message));
-    let timer = 0;
-    const close = () => {
-      clearTimeout(timer);
-      box.remove();
-    };
-    if (opts.actionLabel) {
-      const btn = el("button", "toast-action", opts.actionLabel);
-      btn.type = "button";
-      btn.addEventListener("click", () => {
-        close();
-        opts.onAction?.();
-      });
-      box.append(btn);
-    }
-    $("toasts").append(box);
-    timer = setTimeout(close, opts.timeout ?? (opts.actionLabel ? 8000 : 4000));
-    return close;
-  }
-
-  const fail = (err) => toast(err?.message || "Bir şeyler ters gitti.", { error: true });
 
   /* ---------- veri ---------- */
 
   function setWords(raw) {
-    const byId = new Map();
-    if (Array.isArray(raw)) {
-      for (const w of raw) {
-        if (w && typeof w === "object" && typeof w.id === "string" && w.id && typeof w.word === "string") {
-          byId.set(w.id, w);
-        }
-      }
-    }
-    words = [...byId.values()];
+    words = AK.data.cleanWords(raw);
   }
 
   const hayCache = new WeakMap();
@@ -217,7 +80,11 @@
     r.word = el("h2", "entry-word");
     r.translation = el("p", "entry-translation");
     r.alts = el("p", "entry-alts");
-    head.append(r.word, r.translation, r.alts);
+    // "Dinle" düğmesi: o dil için tarayıcıda ses yoksa gizli kalır (AK.speak, shell.js).
+    const wordLine = el("div", "word-line");
+    r.speak = AK.speak.button("", "");
+    wordLine.append(r.word, r.speak);
+    head.append(wordLine, r.translation, r.alts);
 
     const ctx = el("div", "entry-context");
     r.sentence = el("p", "entry-sentence");
@@ -225,28 +92,29 @@
     r.examples = el("ul", "entry-examples");
     r.examples.setAttribute("aria-label", "Örnek cümleler");
     r.meta = el("p", "entry-meta");
-    ctx.append(r.sentence, r.sentenceTr, r.examples, r.meta);
-
-    const foot = el("div", "entry-foot");
     r.note = el("textarea", "entry-note");
     r.note.rows = 1;
     r.note.placeholder = "Not ekle";
     r.note.setAttribute("aria-label", "Not");
     r.note.maxLength = 2000;
+    ctx.append(r.sentence, r.sentenceTr, r.examples, r.meta, r.note);
 
-    const stateBox = el("div", "entry-state");
+    const actions = el("div", "entry-actions");
+    const stateBox = el("div", "seg seg-sm entry-state");
     stateBox.setAttribute("role", "group");
     stateBox.setAttribute("aria-label", "Kelime durumu");
-    r.unknownBtn = el("button", "state-btn state-unknown", "Bilmiyorum");
-    r.knownBtn = el("button", "state-btn state-known", "Biliyorum");
+    r.unknownBtn = el("button", "", "Bilmiyorum");
+    r.knownBtn = el("button", "", "Biliyorum");
     r.unknownBtn.type = r.knownBtn.type = "button";
     stateBox.append(r.unknownBtn, r.knownBtn);
 
-    r.remove = el("button", "btn-quiet btn-remove", "Sil");
+    r.remove = el("button", "btn btn-ghost btn-icon btn-sm entry-remove");
     r.remove.type = "button";
-    foot.append(r.note, stateBox, r.remove);
+    r.remove.title = "Sil";
+    r.remove.append(AK.icon("trash", 16));
+    actions.append(stateBox, r.remove);
 
-    rec.el.append(head, ctx, foot);
+    rec.el.append(head, ctx, actions);
 
     const saveNote = () => {
       clearTimeout(rec.noteTimer);
@@ -293,6 +161,7 @@
     rec.el.classList.toggle("is-learned", Boolean(w.learned));
     r.word.textContent = w.word;
     r.word.lang = str(w.sourceLang);
+    AK.speak.setButton(r.speak, w.word, str(w.sourceLang));
     r.translation.textContent = str(w.translation);
     r.translation.hidden = !str(w.translation);
 
@@ -391,7 +260,11 @@
     $("n-unknown").textContent = String(words.length - learnedCount);
     $("n-known").textContent = String(learnedCount);
     listEl.classList.toggle("list--compact", state.status === "known");
-    $("study-btn").disabled = words.length === learnedCount;
+    const studyBtn = $("study-btn");
+    const nothingToStudy = words.length === learnedCount;
+    studyBtn.setAttribute("aria-disabled", String(nothingToStudy));
+    studyBtn.tabIndex = nothingToStudy ? -1 : 0;
+    studyBtn.href = "../study/study.html" + (state.title ? "?title=" + encodeURIComponent(state.title) : "");
 
     const list = filtered();
     matchCount = list.length;
@@ -451,231 +324,6 @@
     render();
   }
 
-  /* ---------- dışa / içe aktarma ---------- */
-
-  function download(filename, text, mime) {
-    const url = URL.createObjectURL(new Blob([text], { type: mime }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.hidden = true;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  function stamp() {
-    const d = new Date();
-    const p = (n) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  }
-
-  const csvField = (v) => `"${str(v).replace(/"/g, '""')}"`;
-
-  function exportCsv() {
-    // Anki için: bilinen kelimelerin çevirisi boş olabildiğinden yalnızca bilmediklerim aktarılır.
-    const pool = words.filter((w) => !w.learned);
-    if (!pool.length) return toast("Dışa aktarılacak bilmediğin kelime yok.");
-    const sorted = pool.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-    const lines = sorted.map((w) => {
-      const source = [sourceName(w), fmtTime(w.videoTime)].filter(Boolean).join(" ");
-      return [w.word, w.translation, w.sentence, w.sentenceTranslation, source, w.note].map(csvField).join(",");
-    });
-    download(`altyazi-kocu-kelimeler-${stamp()}.csv`, "﻿" + lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8");
-    toast(`Bilmediğin ${pool.length} kelime CSV olarak indirildi.`);
-  }
-
-  function exportJson() {
-    if (!words.length) return toast("Dışa aktarılacak kelime yok.");
-    download(`altyazi-kocu-kelimeler-${stamp()}.json`, JSON.stringify(words, null, 2), "application/json");
-    toast(`${words.length} kelime JSON olarak indirildi.`);
-  }
-
-  function cleanImported(e) {
-    if (!e || typeof e !== "object" || Array.isArray(e)) return null;
-    const word = str(e.word).trim();
-    const id = normalizeId(word);
-    if (!id) return null;
-    // Yalnızca dosyada gerçekten bulunan alanlar gönderilir; eksik alan mevcut kaydı boşaltmasın.
-    const out = { id, word };
-    for (const key of ["translation", "sentence", "sentenceTranslation", "sourceLang", "targetLang", "title", "note"]) {
-      if (typeof e[key] === "string") out[key] = e[key];
-    }
-    if (Array.isArray(e.alternatives)) out.alternatives = e.alternatives.filter((a) => typeof a === "string").slice(0, 8);
-    if (typeof e.url === "string") out.url = safeUrl(e.url) ?? "";
-    if (typeof e.learned === "boolean") out.learned = e.learned;
-    if (cleanExamples(e.examples).length) out.examples = cleanExamples(e.examples);
-    const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : null);
-    if (num(e.videoTime) !== null) out.videoTime = num(e.videoTime);
-    if (num(e.createdAt) !== null) out.createdAt = num(e.createdAt);
-    if (num(e.count) !== null) out.count = num(e.count);
-    return out;
-  }
-
-  async function importFile(file) {
-    if (!file) return;
-    if (file.size > MAX_IMPORT_BYTES) {
-      return toast("Dosya çok büyük (20 MB sınırı). Doğru dosyayı seçtiğinden emin ol.", { error: true });
-    }
-    let data;
-    try {
-      data = JSON.parse((await file.text()).replace(/^﻿/, ""));
-    } catch {
-      return toast("Dosya okunamadı: geçerli bir JSON değil. Bu defterden “JSON indir” ile alınmış bir dosya seç.", { error: true, timeout: 8000 });
-    }
-    const list = Array.isArray(data) ? data : (data && Array.isArray(data.words) ? data.words : null);
-    if (!list) {
-      return toast("Bu JSON bir kelime listesi içermiyor. Beklenen biçim: kelime kayıtlarından oluşan bir dizi.", { error: true, timeout: 8000 });
-    }
-    const entries = list.map(cleanImported).filter(Boolean);
-    if (!entries.length) {
-      return toast("Dosyada içe aktarılabilecek kelime bulunamadı. Her kayıtta en az “word” alanı olmalı.", { error: true, timeout: 8000 });
-    }
-    try {
-      const res = await send({ type: "importWords", entries });
-      const skipped = list.length - entries.length;
-      const parts = [`${Number(res.added) || 0} kelime eklendi`, `${Number(res.updated) || 0} kelime güncellendi`];
-      if (skipped > 0) parts.push(`${skipped} geçersiz kayıt atlandı`);
-      toast(parts.join(", ") + ".", { timeout: 6000 });
-    } catch (err) {
-      fail(err);
-    }
-  }
-
-  /* ---------- çalışma modu ---------- */
-
-  const study = {
-    active: false,
-    queue: [],
-    index: 0,
-    known: 0,
-    again: [],
-    revealed: false
-  };
-  const sEl = {
-    root: $("study"), stage: $("study-stage"), done: $("study-done"),
-    card: $("study-card"), word: $("study-word"), hint: $("study-hint"), back: $("study-back"),
-    translation: $("study-translation"), alts: $("study-alts"), sentence: $("study-sentence"),
-    sentenceTr: $("study-sentence-tr"), examples: $("study-examples"), note: $("study-note"),
-    progress: $("study-progress"), fill: $("study-bar-fill")
-  };
-
-  function shuffle(arr) {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
-
-  function startStudy(pool) {
-    const queue = shuffle((pool ?? words.filter((w) => !w.learned && (!state.title || str(w.title) === state.title))).slice());
-    if (!queue.length) {
-      toast(state.title ? "Bu başlıkta çalışılacak kelime kalmadı." : "Çalışılacak kelime kalmadı.");
-      return;
-    }
-    Object.assign(study, { active: true, queue, index: 0, known: 0, again: [], revealed: false });
-    notebook.hidden = true;
-    sEl.root.hidden = false;
-    sEl.done.hidden = true;
-    sEl.stage.hidden = false;
-    window.scrollTo(0, 0);
-    showCard();
-  }
-
-  function showCard() {
-    const w = study.queue[study.index];
-    study.revealed = false;
-    sEl.word.textContent = w.word;
-    sEl.word.lang = str(w.sourceLang);
-    sEl.translation.textContent = str(w.translation) || "Çeviri kaydedilmemiş";
-    const alts = (Array.isArray(w.alternatives) ? w.alternatives : [])
-      .filter((a) => typeof a === "string" && a && a !== w.translation);
-    sEl.alts.textContent = alts.join(", ");
-    sEl.alts.hidden = !alts.length;
-    fillSentence(sEl.sentence, str(w.sentence), w.word);
-    sEl.sentence.hidden = !str(w.sentence);
-    sEl.sentenceTr.textContent = str(w.sentenceTranslation);
-    sEl.sentenceTr.hidden = !str(w.sentenceTranslation);
-    fillExamples(sEl.examples, w.examples, w.word, "span");
-    sEl.note.textContent = str(w.note);
-    sEl.note.hidden = !str(w.note);
-    setRevealed(false);
-
-    const total = study.queue.length;
-    sEl.progress.textContent = `${study.index + 1} / ${total}` + (state.title ? `, ${state.title}` : "");
-    sEl.fill.style.width = `${(study.index / total) * 100}%`;
-    sEl.card.focus({ preventScroll: true });
-  }
-
-  function setRevealed(on) {
-    study.revealed = on;
-    sEl.back.hidden = !on;
-    sEl.hint.hidden = on;
-    sEl.card.setAttribute("aria-expanded", String(on));
-  }
-
-  function answer(knows) {
-    if (!study.active || !sEl.done.hidden) return;
-    const w = study.queue[study.index];
-    if (knows) {
-      study.known++;
-      send({ type: "updateWord", id: w.id, patch: { learned: true } }).catch(fail);
-    } else {
-      study.again.push(w);
-    }
-    study.index++;
-    if (study.index < study.queue.length) showCard();
-    else finishStudy();
-  }
-
-  function finishStudy() {
-    const total = study.queue.length;
-    sEl.fill.style.width = "100%";
-    sEl.progress.textContent = `${total} / ${total}`;
-    sEl.stage.hidden = true;
-    sEl.done.hidden = false;
-    $("study-done-title").textContent = study.again.length ? "Tur bitti" : "Hepsini biliyorsun";
-    $("study-done-text").textContent = study.again.length
-      ? `${total} karttan ${study.known} tanesini bildin, ${study.again.length} tanesi tekrar bekliyor.`
-      : `${total} kartın hepsi biliyorum olarak işaretlendi.`;
-    $("study-retry").hidden = study.again.length === 0;
-    (study.again.length ? $("study-retry") : $("study-close")).focus();
-  }
-
-  function exitStudy() {
-    if (!study.active) return;
-    study.active = false;
-    sEl.root.hidden = true;
-    notebook.hidden = false;
-    render();
-    $("study-btn").focus();
-  }
-
-  function onStudyKey(e) {
-    if (!study.active || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      exitStudy();
-      return;
-    }
-    if (!sEl.done.hidden) return;
-    const onButton = e.target instanceof HTMLButtonElement;
-    if (e.code === "Space") {
-      // Odak bir düğmedeyse Space zaten o düğmeyi çalıştırır (kart da bir düğme).
-      if (onButton) return;
-      e.preventDefault();
-      setRevealed(!study.revealed);
-    } else if (e.key === "1" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      if (!e.repeat) answer(false);
-    } else if (e.key === "2" || e.key === "ArrowRight") {
-      e.preventDefault();
-      if (!e.repeat) answer(true);
-    }
-  }
-
   /* ---------- bağlama ---------- */
 
   function bind() {
@@ -724,30 +372,12 @@
       io.observe(moreBtn);
     }
 
-    $("export-csv").addEventListener("click", exportCsv);
-    $("export-json").addEventListener("click", exportJson);
-    const fileInput = $("import-file");
-    $("import-btn").addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files?.[0];
-      fileInput.value = "";
-      importFile(file);
-    });
-
-    $("study-btn").addEventListener("click", () => startStudy());
-    $("study-exit").addEventListener("click", exitStudy);
-    $("study-close").addEventListener("click", exitStudy);
-    $("study-retry").addEventListener("click", () => startStudy(study.again));
-    sEl.card.addEventListener("click", () => setRevealed(!study.revealed));
-    $("study-again").addEventListener("click", () => answer(false));
-    $("study-know").addEventListener("click", () => answer(true));
-    document.addEventListener("keydown", onStudyKey);
+    AK.data.bindDataButtons(() => words);
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes.words) return;
       setWords(changes.words.newValue);
-      // Çalışma sürerken liste gizli; çıkışta yeniden çizilir.
-      if (!study.active) render();
+      render();
     });
   }
 

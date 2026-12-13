@@ -4,7 +4,8 @@ Dizi ve film izlerken dil öğrenmek için bir Chrome eklentisi. Netflix'te ve a
 
 - Altyazıyı seçtiğin dile (varsayılan Türkçe) çevirir ve orijinalin altında gösterir.
 - Klavyeyle cümle cümle gezinmeni sağlar; istersen her cümlenin sonunda videoyu durdurur.
-- Altyazıdaki kelimelere tıklayıp çevirisini, tanımını ve örnek cümlelerini görmeni; kelimeyi "biliyorum" ya da "bilmiyorum" diye işaretlemeni sağlar.
+- Altyazıdaki kelimelere tıklayıp çevirisini, tanımını ve örnek cümlelerini görmeni; kelimeyi "biliyorum" ya da "bilmiyorum" diye işaretlemeni sağlar. Sol tık kelimeyi çevirir ve bilmediklerine ekler, sağ tık yalnızca çevirir.
+- Kaydettiğin kelimeleri **Çalış** bölümündeki kısa oyunlarla (kartlar, eşleştirme, çoktan seçmeli, yazma, boşluk doldurma, dinleme) ve aralıklı tekrarla öğrenmeni sağlar.
 - İstersen bilgisayarında çalışan (cihaz içi) AI ile kelime açıklaması ve çeviri yapar.
 
 ## Kurulum
@@ -21,9 +22,21 @@ Chrome 111 veya üstü gerekir. Derleme adımı yoktur.
 
 1. Videoyu aç ve **oynatıcının kendi altyazısını** aç (çevirmek istediğin dilde, örneğin İngilizce).
 2. Altyazı, altında çevirisiyle birlikte videonun üzerinde görünür.
-3. Araç çubuğundaki eklenti simgesinden hedef dili, öğrendiğin dili ve diğer ayarları değiştirebilirsin.
+3. Araç çubuğundaki eklenti simgesinden en sık kullanılan ayarları (hedef dil, öğrendiğin dil, görünüm) değiştirebilirsin.
 
-**Görünüm:** Eklenti penceresindeki Görünüm bölümünde yazı ve çeviri boyutu, yazı tipi, kalınlık, zemin opaklığı, konum (alt/üst) ve renkler ayarlanır; yaptığın değişikliği canlı önizlemede anında görürsün. Tek tıkla uygulanan hazır temalar da var (Sinema, Yüksek kontrast, Sade, Büyük).
+### Sayfalar
+
+Eklenti penceresindeki **Kelime Defteri** düğmesi eklentinin tam boy sayfalarını açar. Sol kenardaki (dar ekranda alttaki) gezinmeyle aralarında geçilir:
+
+- **Kelime Defteri:** kaydettiğin kelimeler (aşağıya bak).
+- **Çalış:** öğrenme oyunları ve aralıklı tekrar (aşağıya bak).
+- **Ayarlar:** bütün ayarlar, her birinin kısa açıklamasıyla: Genel, Oynatma ve tıklama, Altyazı görünümü (canlı önizlemeli), Kelime renkleri, Kısayollar, Cihaz içi AI ve Veri (dışa/içe aktarma, önbelleği temizleme, tüm kelimeleri silme).
+- **Cihaz içi AI:** AI kurulumu (model ve dil paketi indirme, hız testi).
+- **Yardım:** nasıl çalışır, kısayollar, renklerin anlamı, oyunlar, sınırlar, sorun giderme ve gizlilik.
+
+Bu sayfalar açık ve koyu temada çalışır; tema gezinmedeki düğmeden ya da Ayarlar'dan seçilir (Sistem / Açık / Koyu).
+
+**Görünüm:** Eklenti penceresindeki Görünüm bölümünde ya da Ayarlar sayfasında yazı ve çeviri boyutu, yazı tipi, kalınlık, zemin opaklığı, konum (alt/üst) ve renkler ayarlanır; yaptığın değişikliği canlı önizlemede anında görürsün. Tek tıkla uygulanan hazır temalar da var (Sinema, Yüksek kontrast, Sade, Büyük).
 
 **Bulanık çeviri:** "Çeviriyi bulanık göster" açıkken çeviri satırı okunmaz görünür; üstüne gelince (ya da **R** ile) açılır ve sonraki cümleye kadar açık kalır. Önce kendin anlamaya çalışmak için kullanışlıdır.
 
@@ -37,6 +50,8 @@ Chrome 111 veya üstü gerekir. Derleme adımı yoktur.
 | **W** | Şu anki cümleyi baştan oynat |
 | **E** | Çeviri satırını gizle/göster |
 | **R** | Bulanık çeviriyi aç (bulanık çeviri açıkken) |
+| **Sol tık** (kelimeye) | Kelimeyi çevir ve bilmediklerime ekle |
+| **Sağ tık** (kelimeye) | Kelimeyi yalnızca çevir; hiçbir şey kaydedilmez |
 
 Kısayollar yalnızca altyazılı bir video algılandığında ve bir yazı alanına yazmıyorken çalışır; diğer sayfalarda bu tuşlara dokunulmaz.
 
@@ -44,10 +59,37 @@ Kısayollar yalnızca altyazılı bir video algılandığında ve bir yazı alan
 
 Her kelime üç durumdan birindedir ve altyazıda buna göre görünür: **yeni** (henüz işaretlemediğin; ince mavi alt çizgi), **bilmiyorum** (kehribar renkli) ve **biliyorum** (sade).
 
-- Altyazıdaki bir kelimeye tıkla: video durur; kelimenin çevirisi, alternatif anlamları ve varsa tanımı ile örnek cümleleri küçük bir kartta açılır.
-- **Bilmiyorum** (`1` ya da Enter) ya da **Biliyorum** (`2`) ile işaretle. Kelime; geçtiği cümle, cümlenin çevirisi, örnek cümleler, dizi/film adı ve zamanıyla birlikte deftere eklenir. **Kaldır** kelimeyi yeniden "yeni" yapar.
+- Altyazıdaki bir kelimeye **sol tıkla**: video durur; kelimenin çevirisi, alternatif anlamları ve varsa tanımı ile örnek cümleleri küçük bir kartta açılır **ve kelime bilmediklerine eklenir** (geçtiği cümle, cümlenin çevirisi, dizi/film adı ve zamanıyla birlikte). Yanlışlıkla eklediysen karttaki **Geri al**'a bas.
+- Yalnızca bakmak istiyorsan kelimeye **sağ tıkla**: kart açılır, hiçbir şey kaydedilmez. Sol tıkın kendiliğinden eklemesini istemiyorsan Ayarlar'dan "Kelimeye sol tıklayınca bilmediklerime ekle"yi kapat.
+- Kartta durumu istediğin an değiştirebilirsin: **Bilmiyorum** (`1` ya da Enter), **Biliyorum** (`2`); **Kaldır** kelimeyi yeniden "yeni" yapar.
 - "Cümledeki diğer yeni kelimeleri biliyorum" düğmesi, o cümlede kalan yeni kelimeleri tek seferde biliyorum olarak işaretler.
-- **Kelime Defteri**'ni eklenti penceresindeki düğmeden açabilirsin: bilmediklerim / bildiklerim sekmeleri, arama, not ekleme, çalışma kartları, CSV (Anki'ye uygun) ve JSON dışa aktarma, JSON içe aktarma.
+- **Kelime Defteri**'ni eklenti penceresindeki düğmeden açabilirsin: bilmediklerim / bildiklerim sekmeleri, arama, dizi/filme göre süzme, not ekleme, CSV (Anki'ye uygun) ve JSON dışa aktarma, JSON içe aktarma. Tarayıcında o dil için ses varsa her kelimenin yanında küçük bir **dinle** düğmesi görünür.
+
+### Çalış: oyunlar ve aralıklı tekrar
+
+**Çalış** sayfası, bilmediklerim listendeki kelimeleri kısa turlarla sorar. Çevirisi kayıtlı olmayan kelimeler oyunlara alınmaz.
+
+- **Ana ekran:** bugün tekrar zamanı gelen kelime sayısı, bilmediğin kelime sayısı, bugün çalıştığın kelime sayısı ve doğru oranı, kaç gündür art arda çalıştığın (seri) ve kelimelerin kutulara dağılımı.
+- **Tur ayarları:** kaynak (tüm kelimeler ya da tek bir dizi/film), "yalnızca zamanı gelenler" ve tur uzunluğu (5 / 10 / 20 kelime).
+- **Karışık tur** oyunları sırayla karıştırır; istersen tek bir oyunu da seçebilirsin.
+
+| Oyun | Nasıl oynanır | Tuşlar |
+|---|---|---|
+| **Kartlar** | Kelimeyi gör, anlamını hatırla, kartı çevir, kendini değerlendir | Space, `1` Bilemedim, `2` Biliyordum |
+| **Eşleştirme** | Karışık duran kelimeleri çevirileriyle eşleştir; süre ve hata sayılır | kelimeler `1`–`6`, çeviriler `A`–`F` |
+| **Çoktan seçmeli** | Dört seçenekten doğrusunu seç; bazen kelime, bazen çeviri sorulur | `1`–`4` |
+| **Yazma** | Çevirisi (ve varsa kelimesi gizlenmiş cümlesi) gösterilen kelimeyi yaz | Enter, `?` ipucu |
+| **Boşluk doldurma** | Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç | `1`–`4` |
+| **Dinleme** | Kelimeyi dinle ve yaz | Enter, `↑` yeniden dinle, `↓` yavaş dinle |
+
+Her oyun fareyle/dokunarak da oynanır; Esc turu bitirir. Ayrıntılar:
+
+- Yazmada büyük/küçük harf ve baştaki-sondaki boşluk önemsizdir. Yalnızca aksan ya da özel harf farkı varsa (örneğin `uber` / `über`) yanıt "neredeyse doğru" sayılır ve doğru yazım gösterilir. Yanlışta doğru yazım harf harf farkla gösterilir. İpucu kullanırsan kelime yanlış sayılır ve yeniden sorulur.
+- Seçeneklerdeki çeldiriciler kendi kelimelerinden seçilir; aynı çeviriye sahip iki kelime aynı soruda seçenek olmaz.
+- Eşleştirme ve seçenekli oyunlar için çevirisi farklı en az 4 kelime, boşluk doldurma için cümlesiyle kaydedilmiş kelime gerekir. Dinleme, tarayıcının yerleşik seslerini kullanır; öğrendiğin dil için ses yüklü değilse oyun kapalı görünür ve nedeni yazar.
+- **Tur sonu:** doğru/yanlış özeti, zorlandığın kelimelerin listesi ve "Yanlışları tekrar çalış".
+
+**Aralıklı tekrar:** her kelime 0–5 arası bir kutudadır. Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur (kutuya göre 1, 2, 4, 8, 16 gün sonra); yanlışta ilk kutuya döner ve aynı gün yeniden gelir. Turlara önce zamanı gelen ve en düşük kutudaki kelimeler alınır. Oyunlar bir kelimeyi kendiliğinden "biliyorum" yapmaz; son kutuya ulaşan kelimeler için tur sonunda "Artık biliyorum" önerilir. Bir kelimeyi defterde yeniden "bilmiyorum" yaparsan ilk kutudan başlar.
 
 ### Cihaz içi AI (isteğe bağlı)
 
@@ -56,7 +98,7 @@ Eklenti, Chrome'un **yerleşik, bilgisayarında çalışan** AI modellerini kull
 - **Kelime yardımcısı (Gemini Nano):** Kelime kartında, kelimenin o cümledeki anlamını kısaca açıklar ve iki örnek cümle üretir.
 - **Cihaz içi çeviri:** Cümle çevirisini Google yerine bilgisayarında yapar. Dil paketi hazır değilse ya da çeviri gecikirse (yaklaşık 1,5 saniye) eklenti kendiliğinden Google çevirisine döner.
 
-Açmak için eklenti penceresindeki **Cihaz içi AI** bölümünden modeli / dil paketini indir, sonra ilgili anahtarı aç. İndirme yalnızca buradan, senin tıklamanla başlar; bitene kadar pencereyi açık tut.
+Kurmak için **Cihaz içi AI** sayfasını aç (eklenti penceresindeki Cihaz içi AI sekmesinden "AI'yi kur ve optimize et" ya da sayfalardaki gezinmeden). Bu sayfa cihazının uygunluğunu denetler, modeli ve dil paketini indirir, hızını ölçer ve ayarları buna göre seçer. İndirme eklenti penceresinden değil, yalnızca bu sayfadan ve senin tıklamanla başlar; bitene kadar sayfayı açık tut.
 
 Gereksinimler (Chrome'un belgelerine göre; zamanla değişebilir):
 
@@ -70,7 +112,7 @@ AI yalnızca eklenti ve ilgili ayar açıkken, gerçekten gerektiğinde çalış
 
 ### Önbellek
 
-Bir kelimeye bir kez bakıldıysa sonucu (çeviri, tanım, örnekler ve AI açıklaması) tarayıcında saklanır; aynı kelime için bir daha ağa ya da AI'ye gidilmez. Önbellek en fazla 4000 kelime sorgusu ve 2000 AI açıklaması tutar, dolunca en eskiler silinir. Eklenti penceresindeki **Önbelleği temizle** düğmesiyle boşaltabilirsin; kelime defterin bundan etkilenmez.
+Bir kelimeye bir kez bakıldıysa sonucu (çeviri, tanım, örnekler ve AI açıklaması) tarayıcında saklanır; aynı kelime için bir daha ağa ya da AI'ye gidilmez. Önbellek en fazla 4000 kelime sorgusu ve 2000 AI açıklaması tutar, dolunca en eskiler silinir. **Ayarlar > Veri** bölümündeki **Önbelleği temizle** düğmesiyle boşaltabilirsin; kelime defterin bundan etkilenmez. Aynı bölümdeki **Tüm kelimeleri sil** ise defteri (onay isteyerek) tümüyle boşaltır; önce JSON yedeği almanı öneririz.
 
 ## Hangi sitelerde çalışır?
 
@@ -90,7 +132,8 @@ Bir kelimeye bir kez bakıldıysa sonucu (çeviri, tanım, örnekler ve AI açı
 - Çeviri için Google Translate'in **resmi olmayan, anahtarsız genel ucu** (`translate.googleapis.com`) kullanılır. Bu uç için bir hizmet garantisi yoktur; yavaşlayabilir, istekleri sınırlayabilir ya da tamamen kapanabilir.
 - **Çevrilen altyazı cümleleri ve baktığın kelimeler çeviri için bu servise gönderilir.** Bunun dışında hiçbir veri dışarı gönderilmez; hesap, analiz ya da izleme yoktur.
 - Çeviri motoru olarak "Cihaz içi" seçiliyse ve dil paketi hazırsa cümleler bilgisayarında çevrilir. Yine de şu durumlarda Google'a istek gider: altyazının dili henüz algılanmamışken, cihaz içi çeviri geciktiğinde ya da hata verdiğinde ve kelime kartındaki sözlük sorgularında. AI'nin ürettiği açıklama ve örnekler de aynı çeviri hattıyla hedef dile çevrilir.
-- Ayarların, kelime defterin ve önbellek yalnızca kendi tarayıcında (`chrome.storage.local`) saklanır. Yedek almak için defterden JSON dışa aktar.
+- Ayarların, kelime defterin, çalışma istatistiklerin (son 60 gün) ve önbellek yalnızca kendi tarayıcında (`chrome.storage.local`) saklanır. Yedek almak için defterden ya da Ayarlar > Veri'den JSON dışa aktar.
+- Seslendirme (dinle düğmeleri, Dinleme oyunu) tarayıcının ve işletim sisteminin yerleşik seslerini kullanır.
 - Eklenti altyazıyı bulabilmek için tüm sitelerde çalışma izni ister.
 - Geliştiriciler için: çeviri sağlayıcısı `src/background/service-worker.js` içindeki `translateText()` fonksiyonunun arkasındadır; başka bir servise geçmek için orayı değiştirmek yeterlidir.
 
@@ -103,8 +146,10 @@ Bir kelimeye bir kez bakıldıysa sonucu (çeviri, tanım, örnekler ve AI açı
 | "Çeviri şu an yapılamıyor" | İnternet bağlantını kontrol et. Çeviri servisi geçici olarak istekleri sınırlamış olabilir; birkaç dakika sonra yeniden dene. |
 | Çeviri satırı yok | **E** tuşuyla ya da eklenti penceresinden çeviri satırını aç. Altyazı zaten hedef dildeyse çeviri gösterilmez. |
 | A / D beklenen cümleye gitmiyor | Eklenti "sınırlı mod"da olabilir (altyazı dosyası yakalanamadı). Altyazıyı kapatıp yeniden açmayı ya da sayfayı yenilemeyi dene. |
-| Kartta "AI hazır değil" yazıyor | Eklenti penceresindeki Cihaz içi AI bölümünden modelin indiğini kontrol et. Cihazın gereksinimleri karşılamıyorsa bu özellik kullanılamaz. |
+| Kartta "AI hazır değil" yazıyor | Cihaz içi AI sayfasından modelin indiğini kontrol et. Cihazın gereksinimleri karşılamıyorsa bu özellik kullanılamaz. |
 | AI "zaman aşımı" veriyor | İlk kullanımda model belleğe yüklenirken olabilir; aynı kelimeye yeniden tıkla. Sürekli oluyorsa cihazın model için yavaş olabilir. |
 | "Cihaz içi" seçili ama çeviriler Google'dan geliyor | Dil paketi (öğrendiğin dil → hedef dil) inmemiş olabilir ya da cihaz içi çeviri gecikiyordur; eklenti bu durumda bilerek Google'a döner. |
 | Tam ekranda eklentinin altyazısı kayboluyor | Oynatıcının kendi tam ekran düğmesini kullan (yukarıdaki "Tam ekran" sınırına bak). |
 | Kısayollar çalışmıyor | Önce videoya bir kez tıkla; bir yazı alanında olmadığından ve Ctrl/Alt basılı olmadığından emin ol. |
+| Çalış'ta bir oyun kapalı görünüyor | Kartın altında nedeni yazar: yeterli kelime yok (çevirisi farklı en az 4 kelime), cümlesiyle kaydedilmiş kelime yok ya da öğrendiğin dil için tarayıcıda ses yok. "Yalnızca zamanı gelenler" açıksa kapatmayı dene. |
+| Dinle düğmesi / Dinleme oyunu yok | Tarayıcında o dil için ses yüklü değil. İşletim sisteminin dil ayarlarından o dil için konuşma (metin okuma) sesi ekle, sonra sayfayı yenile. |

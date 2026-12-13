@@ -35,7 +35,14 @@
     shield: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"],
     keyboard: [["rect", { x: 2, y: 6, width: 20, height: 12, rx: 2 }], "M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"],
     volume: ["M11 5 6 9H2v6h4l5 4V5z", "M15.5 8.5a5 5 0 0 1 0 7", "M19 5a10 10 0 0 1 0 14"],
-    play: ["M6 3l14 9-14 9V3z"]
+    play: ["M6 3l14 9-14 9V3z"],
+    // Çalış bölümü (0.16)
+    shuffle: ["M16 3h5v5", "M4 20 21 3", "M21 16v5h-5", "M15 15l6 6", "M4 4l5 5"],
+    link: ["M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7", "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"],
+    list: ["M8 6h13M8 12h13M8 18h13", "M3 6h.01M3 12h.01M3 18h.01"],
+    cloze: ["M3 7h18", "M3 12h5M16 12h5", "M3 17h12", [ "rect", { x: 10, y: 10, width: 4, height: 4, rx: 1 } ]],
+    clock: [["circle", { cx: 12, cy: 12, r: 10 }], "M12 6v6l4 2"],
+    lightbulb: ["M9 18h6", "M10 22h4", "M15.1 14a5 5 0 1 0-6.2 0c.6.5.9 1.2 1 2h4.2c.1-.8.4-1.5 1-2z"]
   };
 
   function svg(size, children, attrs = {}) {
@@ -238,7 +245,122 @@
     });
   }
 
-  Object.assign(AK, { icon, brandMark, fillIcons, toast, confirm: confirmDialog });
+  /* ---------- seslendirme ("dinle" düğmesi; defter ve Çalış kullanır) ---------- */
+
+  // AK.speak(metin, dil, {rate}) → seslendirme başladıysa true.
+  // AK.speak.supported / .ready() (ses listesi yüklenince çözülür) / .hasVoice(dil) / .cancel()
+  // AK.speak.button(metin, dil, {size, small}) → küçük ikon düğme; o dil için ses yoksa gizli kalır,
+  //   sesler sonradan yüklenirse kendiliğinden görünür. AK.speak.setButton(btn, metin, dil) içeriği değiştirir.
+  // Dil boşsa settings.learnLang kullanılır.
+  const synth = globalThis.speechSynthesis;
+  const speechOk = Boolean(synth && typeof globalThis.SpeechSynthesisUtterance === "function");
+  let voices = [];
+
+  const primary = (code) => String(code || "").toLowerCase().split(/[-_]/)[0];
+  const speakLang = (lang) => primary(lang) || primary(AK.settings?.learnLang) || "en";
+
+  function loadVoices() {
+    if (!speechOk) return;
+    try {
+      voices = synth.getVoices() ?? [];
+    } catch {
+      voices = [];
+    }
+  }
+
+  function pickVoice(lang) {
+    const want = speakLang(lang);
+    const match = voices.filter((v) => primary(v.lang) === want);
+    return match.find((v) => v.default) ?? match.find((v) => v.localService) ?? match[0] ?? null;
+  }
+
+  function refreshSpeakButtons() {
+    for (const btn of document.querySelectorAll("button[data-speak]")) {
+      btn.hidden = !btn.dataset.speak || !pickVoice(btn.dataset.speakLang);
+    }
+  }
+
+  let voicesReady = null;
+  function speakReady() {
+    voicesReady ??= new Promise((resolve) => {
+      if (!speechOk) return resolve();
+      loadVoices();
+      if (voices.length) return resolve();
+      // Chrome ses listesini eşzamansız doldurur; hiç gelmezse de beklemeyi bırak.
+      const timer = setTimeout(resolve, 1500);
+      synth.addEventListener?.("voiceschanged", () => {
+        clearTimeout(timer);
+        resolve();
+      }, { once: true });
+    });
+    return voicesReady;
+  }
+
+  function speak(text, lang, opts = {}) {
+    const say = AK.str(text).trim();
+    if (!speechOk || !say) return false;
+    loadVoices();
+    const voice = pickVoice(lang);
+    if (!voice) return false;
+    try {
+      const u = new SpeechSynthesisUtterance(say);
+      u.voice = voice;
+      u.lang = voice.lang;
+      u.rate = Number(opts.rate) || Number(AK.settings?.speechRate) || 0.9;
+      synth.cancel();
+      synth.speak(u);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function setSpeakButton(btn, text, lang) {
+    const say = AK.str(text).trim();
+    btn.dataset.speak = say;
+    btn.dataset.speakLang = AK.str(lang);
+    btn.setAttribute("aria-label", `Dinle: ${say}`);
+    btn.hidden = !say || !pickVoice(lang);
+  }
+
+  function speakButton(text, lang, opts = {}) {
+    const btn = AK.el("button", "btn btn-ghost btn-icon speak-btn" + (opts.small === false ? "" : " btn-sm"));
+    btn.type = "button";
+    btn.title = "Dinle";
+    btn.append(icon("volume", opts.size ?? 16));
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      speak(btn.dataset.speak, btn.dataset.speakLang);
+    });
+    setSpeakButton(btn, text, lang);
+    if (speechOk && !voices.length) speakReady().then(refreshSpeakButtons);
+    return btn;
+  }
+
+  if (speechOk) {
+    loadVoices();
+    synth.addEventListener?.("voiceschanged", () => {
+      loadVoices();
+      refreshSpeakButtons();
+    });
+  }
+
+  Object.assign(speak, {
+    supported: speechOk,
+    ready: speakReady,
+    hasVoice: (lang) => Boolean(speechOk && (loadVoices(), pickVoice(lang))),
+    cancel: () => {
+      try {
+        synth?.cancel();
+      } catch {
+        // yok say
+      }
+    },
+    button: speakButton,
+    setButton: setSpeakButton
+  });
+
+  Object.assign(AK, { icon, brandMark, fillIcons, toast, confirm: confirmDialog, speak });
   AK.fail = (err) => toast(err?.message || "Bir şeyler ters gitti.", { error: true });
 
   buildShell();

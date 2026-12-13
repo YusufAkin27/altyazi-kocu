@@ -29,7 +29,11 @@
     originalColor: "#ffffff",
     translationColor: "#f2d9a0",
     colorUnknown: "#f2b84b",
-    colorNew: "#8ecbff"
+    colorNew: "#8ecbff",
+    uiTheme: "system",
+    clickToSave: true,
+    speakOnClick: true,
+    speechRate: 0.9
   };
 
   const LIMITS = {
@@ -766,6 +770,25 @@
     return run;
   }
 
+  // Aralıklı tekrar (0.16): kutu → bir sonraki tekrara kadar gün.
+  const REVIEW_MAX_BOX = 5;
+  const REVIEW_INTERVAL_DAYS = [0, 1, 2, 4, 8, 16];
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  function reviewFields(raw) {
+    const int = (v, max) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), max) : 0;
+    };
+    return {
+      box: int(raw?.box, REVIEW_MAX_BOX),
+      due: int(raw?.due, Number.MAX_SAFE_INTEGER),
+      correct: int(raw?.correct, 1e9),
+      wrong: int(raw?.wrong, 1e9),
+      lastReviewed: int(raw?.lastReviewed, Number.MAX_SAFE_INTEGER)
+    };
+  }
+
   function sanitizeEntry(raw) {
     if (!isPlainObject(raw)) return null;
     const word = str(raw.word, LIMITS.word).replace(EDGE_PUNCT_RE, "");
@@ -793,7 +816,8 @@
       createdAt: Number.isFinite(createdAt) && createdAt > 0 ? Math.floor(createdAt) : Date.now(),
       learned: raw.learned === true,
       note: str(raw.note, LIMITS.note),
-      count: Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1
+      count: Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1,
+      ...reviewFields(raw)
     };
   }
 
@@ -818,7 +842,8 @@
         createdAt: Number.isFinite(old.createdAt) ? old.createdAt : entry.createdAt,
         learned: old.learned === true,
         note: typeof old.note === "string" ? old.note : "",
-        count: (Number.isFinite(old.count) && old.count >= 1 ? Math.floor(old.count) : 1) + 1
+        count: (Number.isFinite(old.count) && old.count >= 1 ? Math.floor(old.count) : 1) + 1,
+        ...reviewFields(old)
       };
       const next = words.slice();
       next[index] = merged;
@@ -845,7 +870,37 @@
     return mutateWords((words) => {
       const index = words.findIndex((w) => w.id === rawId);
       if (index === -1) throw fail("Kelime bulunamadı");
-      const entry = { ...words[index], ...patch };
+      const old = words[index];
+      const entry = { ...old, ...reviewFields(old), ...patch };
+      // "bilmiyorum"a geri alınan kelime tekrar zincirine baştan başlar
+      if (patch.learned === false && old.learned === true) {
+        entry.box = 0;
+        entry.due = 0;
+      }
+      const next = words.slice();
+      next[index] = entry;
+      return { next, result: { entry } };
+    });
+  }
+
+  function reviewWord(rawId, correct) {
+    if (typeof rawId !== "string" || !rawId || rawId.length > LIMITS.word) throw fail("Geçersiz kelime kimliği");
+    if (typeof correct !== "boolean") throw fail("Geçersiz tekrar sonucu");
+    return mutateWords((words) => {
+      const index = words.findIndex((w) => w.id === rawId);
+      if (index === -1) throw fail("Kelime bulunamadı");
+      const old = words[index];
+      const r = reviewFields(old);
+      const now = Date.now();
+      const box = correct ? Math.min(r.box + 1, REVIEW_MAX_BOX) : 0;
+      const entry = {
+        ...old,
+        box,
+        due: now + REVIEW_INTERVAL_DAYS[box] * DAY_MS,
+        correct: r.correct + (correct ? 1 : 0),
+        wrong: r.wrong + (correct ? 0 : 1),
+        lastReviewed: now
+      };
       const next = words.slice();
       next[index] = entry;
       return { next, result: { entry } };
@@ -894,7 +949,9 @@
           createdAt: Math.min(Number.isFinite(old.createdAt) ? old.createdAt : entry.createdAt, entry.createdAt),
           learned: old.learned === true || entry.learned,
           note: old.note || entry.note,
-          count: Math.max(oldCount, entry.count)
+          count: Math.max(oldCount, entry.count),
+          // tekrar durumu: hangisi daha yeni çalışıldıysa o
+          ...(entry.lastReviewed > reviewFields(old).lastReviewed ? reviewFields(entry) : reviewFields(old))
         };
         updated++;
       }
@@ -904,6 +961,63 @@
 
   function clearWords() {
     return mutateWords(() => ({ next: [], result: {} }));
+  }
+
+  // ---------------------------------------------------------------- seslendirme (chrome.tts)
+
+  const SPEAK_MAX_CHARS = 300;
+  const SPEAK_MAX_MS = 30000;
+  let speakSeq = 0;
+
+  async function hasVoiceFor(lang) {
+    let voices = await chrome.tts.getVoices();
+    // Tarayıcı açıldıktan sonraki ilk çağrı sesleri yüklemeyi yalnızca başlatır ve boş döner.
+    for (const delay of [150, 350]) {
+      if (Array.isArray(voices) && voices.length) break;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      voices = await chrome.tts.getVoices();
+    }
+    const base = baseLang(lang);
+    return Array.isArray(voices) && voices.some((v) => typeof v?.lang === "string" && baseLang(v.lang) === base);
+  }
+
+  // Yanıt konuşma bitince (ya da kesilince) döner; content düğmedeki "çalıyor" durumunu buna göre kapatır.
+  async function speak(msg) {
+    const text = readText(msg, "text", SPEAK_MAX_CHARS);
+    const settings = await getSettings();
+    const lang = langCode(msg.lang, "") || langCode(settings.learnLang, DEFAULT_SETTINGS.learnLang);
+    const rawRate = Number(msg.rate ?? settings.speechRate);
+    const rate = Number.isFinite(rawRate) ? Math.min(1.3, Math.max(0.5, rawRate)) : DEFAULT_SETTINGS.speechRate;
+    if (!chrome.tts?.speak) throw fail("Bu tarayıcıda seslendirme yok", "no-voice");
+    if (!(await hasVoiceFor(lang))) throw fail("Bu dil için ses bulunamadı", "no-voice");
+
+    const seq = ++speakSeq;
+    chrome.tts.stop();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve({}), SPEAK_MAX_MS);
+      const finish = (err) => {
+        clearTimeout(timer);
+        if (err) reject(err);
+        else resolve({});
+      };
+      chrome.tts.speak(text, {
+        lang,
+        rate,
+        enqueue: false,
+        onEvent: (ev) => {
+          if (ev.type === "error") finish(fail("Seslendirilemedi", "tts-error"));
+          else if (["end", "interrupted", "cancelled"].includes(ev.type)) finish();
+        }
+      }, () => {
+        if (chrome.runtime.lastError && seq === speakSeq) finish(fail("Seslendirilemedi", "tts-error"));
+      });
+    });
+  }
+
+  async function stopSpeak() {
+    speakSeq++;
+    chrome.tts?.stop?.();
+    return {};
   }
 
   // ---------------------------------------------------------------- mesajlar
@@ -918,9 +1032,12 @@
     aiWord,
     aiWarm,
     clearCache,
+    speak,
+    stopSpeak,
     saveWord: (msg) => saveWord(msg.entry),
     removeWord: (msg) => removeWord(msg.id),
     updateWord: (msg) => updateWord(msg.id, msg.patch),
+    reviewWord: (msg) => reviewWord(msg.id, msg.correct),
     importWords: (msg) => importWords(msg.entries),
     clearWords: () => clearWords()
   };

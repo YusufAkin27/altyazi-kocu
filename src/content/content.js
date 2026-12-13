@@ -33,7 +33,10 @@
     originalColor: "#ffffff",
     translationColor: "#f2d9a0",
     colorUnknown: "#f2b84b",
-    colorNew: "#8ecbff"
+    colorNew: "#8ecbff",
+    clickToSave: true,
+    speakOnClick: true,
+    speechRate: 0.9
   };
 
   const FONT_STACKS = {
@@ -42,7 +45,7 @@
   };
 
   const KEY_CODES = ["KeyQ", "KeyA", "KeyD", "KeyW", "KeyE", "KeyR"];
-  const CARD_KEYS = { Escape: "close", Enter: "unknown", NumpadEnter: "unknown", Digit1: "unknown", Numpad1: "unknown", Digit2: "known", Numpad2: "known" };
+  const CARD_KEYS = { Escape: "close", Enter: "unknown", NumpadEnter: "unknown", Digit1: "unknown", Numpad1: "unknown", Digit2: "known", Numpad2: "known", KeyS: "speak" };
 
   const CAPTION_SELECTORS = [
     ".player-timedtext",
@@ -70,6 +73,7 @@
   const HOUSEKEEP_MS = 1000;
   const PREFETCH_AHEAD = 4;
   const PREFETCH_AHEAD_DEVICE = 2;
+  const AUTO_SAVE_WAIT_MS = 2500; // sol tıkla eklemede lookup bu kadar beklenir
   const TRANSLATE_DWELL_MS = 150; // hızlı A/D geçişinde ara cümleler için istek gitmesin
 
   /* ════════════════════════════════════════════════════════════════════
@@ -442,6 +446,11 @@
     aiMemo: new Map(),      // from|to|id → başarılı aiWord yanıtı
     lang: { code: "", votes: new Map() }, // oturumda algılanan kaynak dil
     revealed: false,        // bulanık çeviri bu cue için açıldı
+    hintSeen: true,         // depodan okunana kadar ipucu gösterilmez
+    speaking: false,        // bizim başlattığımız bir okuma sürüyor olabilir
+    noVoice: new Set(),     // bu oturumda sesi bulunamayan diller
+    optimistic: new Map(),  // id → learned | null (silindi): yazımı süren iyimser durumlar
+    writes: new Map(),      // id → süren yazım zinciri
     aiWarmed: false,
 
     video: null,
@@ -594,6 +603,7 @@
     s.bgOpacity = Pure.clampNum(s.bgOpacity, 0, 1, D.bgOpacity);
     s.offsetY = Pure.clampNum(s.offsetY, 4, 40, D.offsetY);
     s.fontWeight = Math.round(Pure.clampNum(s.fontWeight, 400, 800, D.fontWeight) / 100) * 100;
+    s.speechRate = Pure.clampNum(s.speechRate, 0.5, 1.3, D.speechRate);
     s.position = s.position === "top" ? "top" : "bottom";
     s.fontFamily = s.fontFamily === "serif" ? "serif" : "sans";
     s.textShadow = s.textShadow !== false;
@@ -636,6 +646,7 @@
     }
     applyAppearance();
     updateBadge();
+    updateHint();
     refreshNativeHiding();
     refreshWordMarks();
     maybeWarmAi();
@@ -667,6 +678,10 @@
         }
       }
     }
+    for (const [id, v] of S.optimistic) {
+      if (v === null) words.delete(id);
+      else words.set(id, v);
+    }
     S.words = words;
     S.wordData = data;
     refreshWordMarks();
@@ -681,6 +696,31 @@
     if (area !== "local") return;
     if (changes.settings) applySettings(changes.settings.newValue);
     if (changes.words) setWords(changes.words.newValue);
+    if (changes.hintSeen) {
+      S.hintSeen = changes.hintSeen.newValue === true;
+      updateHint();
+    }
+  }
+
+  // Aynı kelimeye ait yazımlar sırayla gider (ör. otomatik ekleme bitmeden "Geri al").
+  function chainWrite(id, fn) {
+    const run = () => (S.dead ? { ok: false } : fn());
+    const p = (S.writes.get(id) || Promise.resolve()).then(run, run);
+    S.writes.set(id, p);
+    const done = () => {
+      if (S.writes.get(id) !== p) return;
+      S.writes.delete(id);
+      S.optimistic.delete(id);
+    };
+    p.then(done, done);
+    return p;
+  }
+
+  function setOptimistic(id, learned) {
+    S.optimistic.set(id, learned);
+    if (learned === null) S.words.delete(id);
+    else S.words.set(id, learned);
+    refreshWordMarks();
   }
 
   /* ════════════════════════════════════════════════════════════════════
@@ -944,6 +984,7 @@
       for (const type of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "dblclick"]) {
         listen("session", window, type, onPointerEvent, true);
       }
+      listen("session", window, "contextmenu", onContextMenu, true);
       applyAppearance();
       updateBadge();
       positionOverlay();
@@ -1429,6 +1470,7 @@
   }
 
   function onPlay() {
+    stopSpeaking();
     // kullanıcı devam ettirdi: tutulan cümle bırakılır, "handled" işareti kalır
     S.hold = null;
     S.autoPaused = false;
@@ -1525,6 +1567,7 @@
       swallow(e);
       if (act) {
         if (cardAct === "close") closeCard();
+        else if (cardAct === "speak") speakCard("word");
         else markCard(cardAct === "known");
       }
       return;
@@ -1821,13 +1864,17 @@
     sub.hidden = true;
     const orig = el("div", "ak-line ak-orig");
     const trans = el("div", "ak-line ak-trans");
-    sub.append(orig, trans);
+    const hint = el("div", "ak-hint", "Sol tık: ekle · Sağ tık: yalnızca bak");
+    hint.lang = "tr";
+    hint.hidden = true;
+    sub.append(orig, trans, hint);
     trans.addEventListener("mouseenter", guard(revealTranslation));
 
     layer.append(badge, toastEl, sub);
     root.append(layer);
 
-    Object.assign(UI, { host, root, layer, sub, orig, trans, badge, toast: toastEl });
+    Object.assign(UI, { host, root, layer, sub, orig, trans, hint, badge, toast: toastEl });
+    updateHint();
     loadCss(root);
   }
 
@@ -2112,6 +2159,18 @@
     UI.badgeMode.textContent = kind === "cue" ? "tam zamanlama" : kind === "dom" ? "sınırlı mod" : "altyazı bekleniyor";
   }
 
+  // Tek seferlik ipucu: ilk kelime tıklamasına kadar görünür.
+  function updateHint() {
+    if (UI.hint) UI.hint.hidden = S.hintSeen || !S.settings.clickToSave;
+  }
+
+  function markHintSeen() {
+    if (S.hintSeen) return;
+    S.hintSeen = true;
+    updateHint();
+    storageSet({ hintSeen: true });
+  }
+
   function toast(text) {
     if (!UI.toast || S.dead || !S.active) return;
     UI.toast.textContent = text;
@@ -2161,6 +2220,24 @@
     handleOverlayClick(path);
   }
 
+  // Kelimeye sağ tık: yalnızca bak (kayıt yok); sitenin/oynatıcının menüsü açılmaz.
+  function onContextMenu(e) {
+    const host = UI.host;
+    if (!host || !host.isConnected || e.target !== host) return;
+    let path = [];
+    try {
+      path = e.composedPath();
+    } catch { /* yoksay */ }
+    for (const node of path) {
+      if (node === UI.root) break;
+      if (!node || node.nodeType !== 1 || !node.classList.contains("ak-word")) continue;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!(UI.card && UI.card.anchor === node)) openCard(node, false);
+      return;
+    }
+  }
+
   function handleOverlayClick(path) {
     let inCard = false;
     for (const node of path) {
@@ -2173,12 +2250,15 @@
         else if (act === "known") markCard(true);
         else if (act === "others") markOthersKnown();
         else if (act === "remove") removeCardWord();
+        else if (act === "undo") undoAuto();
+        else if (act === "speak-word") speakCard("word");
+        else if (act === "speak-ctx") speakCard("ctx");
         else if (act === "close") closeCard();
         else if (act === "toggle-autopause") handleKey("KeyQ");
         return;
       }
       if (node.classList.contains("ak-word")) {
-        openCard(node);
+        openCard(node, true);
         return;
       }
       if (node.classList.contains("ak-card")) inCard = true;
@@ -2190,13 +2270,27 @@
    * 12. Kelime kartı
    * ════════════════════════════════════════════════════════════════════ */
 
-  function openCard(wordEl) {
+  // viaLeft: sol tık (clickToSave açıksa bilmediklerime ekler); sağ tık yalnızca sorgular.
+  function openCard(wordEl, viaLeft) {
     const cue = S.shown;
     const word = wordEl.textContent || "";
     const id = Pure.normalizeWordId(word);
     if (!cue || !id) return;
+    const wantSave = !!viaLeft && !!S.settings.clickToSave;
+    markHintSeen();
     if (UI.card && UI.card.anchor === wordEl) {
-      closeCard();
+      const open = UI.card;
+      if (wantSave && open.peek) {
+        // sağ tıkla açılmış karta sol tık: ekle
+        open.peek = false;
+        wordEl.classList.remove("ak-word--peek");
+        wordEl.classList.add("ak-word--active");
+        autoAdd(open);
+        fillCard(open);
+        positionCard(open);
+      } else {
+        closeCard();
+      }
       return;
     }
     closeCard();
@@ -2211,11 +2305,15 @@
       // kayıtlı kelimede çeviri kayıttan anında gelir; ağ beklenmez
       lookup: saved ? { ok: true, translation: saved.translation, alternatives: saved.alternatives, fromRecord: true } : null,
       ai: undefined,      // undefined: istenmedi, null: yükleniyor
+      speaking: null,     // "word" | "ctx": çalan düğme
+      speakSeq: 0,
+      peek: !viaLeft,     // sağ tıkla açıldı
+      auto: null,         // {prev}: sol tıkla otomatik eklendi (Geri al için önceki durum)
       promise: null, aiPromise: null, busy: false, el: null, parts: null
     };
     buildCard(card);
     UI.card = card;
-    wordEl.classList.add("ak-word--active");
+    wordEl.classList.add(card.peek ? "ak-word--peek" : "ak-word--active");
     UI.layer.append(card.el);
 
     const refresh = () => {
@@ -2259,8 +2357,135 @@
       }
     }
 
+    if (wantSave) autoAdd(card);
     fillCard(card);
     positionCard(card);
+    if (S.settings.speakOnClick) speakCard("word");
+  }
+
+  /* ── seslendirme (service worker üzerinden chrome.tts) ── */
+
+  function speakLang(card) {
+    return card.from && card.from !== "auto" ? card.from : S.settings.learnLang;
+  }
+
+  function syncSpeak(card) {
+    const { spkWord, spkCtx, voiceNote } = card.parts;
+    const off = S.noVoice.has(speakLang(card));
+    for (const [btn, which] of [[spkWord, "word"], [spkCtx, "ctx"]]) {
+      btn.classList.toggle("ak-spk--on", card.speaking === which);
+      btn.classList.toggle("ak-spk--off", off);
+      btn.setAttribute("aria-pressed", String(card.speaking === which));
+    }
+    voiceNote.hidden = !off;
+  }
+
+  // which: "word" | "ctx". Çalan düğmeye yeniden basmak okumayı keser.
+  function speakCard(which) {
+    const card = UI.card;
+    if (!card) return;
+    if (card.speaking === which) {
+      stopSpeaking();
+      return;
+    }
+    const lang = speakLang(card);
+    const text = (which === "ctx" ? Pure.flat(card.cue.text) : card.word).slice(0, 300);
+    const seq = ++card.speakSeq;
+    card.speaking = which;
+    S.speaking = true;
+    syncSpeak(card);
+    send({ type: "speak", text, lang, rate: S.settings.speechRate }).then(
+      guard((res) => {
+        if (res && !res.ok && res.code === "no-voice") S.noVoice.add(lang);
+        else if (res && res.ok) S.noVoice.delete(lang);
+        if (card.speakSeq !== seq) return; // bu arada başka bir okuma başladı
+        card.speaking = null;
+        S.speaking = false;
+        if (UI.card === card) {
+          syncSpeak(card);
+          positionCard(card);
+        }
+      })
+    );
+  }
+
+  function stopSpeaking() {
+    const card = UI.card;
+    if (card && card.speaking) {
+      card.speakSeq++;
+      card.speaking = null;
+      syncSpeak(card);
+    }
+    if (!S.speaking) return;
+    S.speaking = false;
+    send({ type: "stopSpeak" });
+  }
+
+  function speakerButton(act, label) {
+    const b = cardButton("ak-spk", null, act);
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    for (const [cls, d] of [["", "M4 9.5h3.5L12 6v12l-4.5-3.5H4z"], ["ak-spk-w1", "M15.5 9.2a4 4 0 0 1 0 5.6"], ["ak-spk-w2", "M18 6.8a7.4 7.4 0 0 1 0 10.4"]]) {
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", d);
+      if (cls) path.setAttribute("class", cls);
+      svg.append(path);
+    }
+    b.append(svg);
+    return b;
+  }
+
+  // Sol tık: kelimeyi hemen "bilmiyorum" yap. Renk anında değişir; depoya tek yazım gider.
+  function autoAdd(card) {
+    const ws = Pure.wordState(S.words, card.id);
+    if (ws === "unknown") return; // zaten bilmiyorum: yazım yok, count artmaz
+    const id = card.id;
+    card.auto = { prev: ws };
+    setOptimistic(id, false);
+    flashAdded(card.anchor);
+    const ctx = contextFor(card.cue);
+    chainWrite(id, () =>
+      ws === "known" ? send({ type: "updateWord", id, patch: { learned: false } }) : saveNewFromCard(card, ctx, false, AUTO_SAVE_WAIT_MS)
+    ).then(
+      guard((res) => {
+        if (res && res.ok) return;
+        if (UI.card === card) {
+          card.auto = null;
+          fillCard(card);
+        }
+        toast("Kaydedilemedi");
+        reloadWords();
+      })
+    );
+  }
+
+  function undoAuto() {
+    const card = UI.card;
+    if (!card || !card.auto || card.busy) return;
+    const prev = card.auto.prev;
+    const id = card.id;
+    card.auto = null;
+    setOptimistic(id, prev === "new" ? null : true);
+    fillCard(card);
+    positionCard(card);
+    toast("Geri alındı: " + card.word);
+    chainWrite(id, () => send(prev === "new" ? { type: "removeWord", id } : { type: "updateWord", id, patch: { learned: true } })).then(
+      guard((res) => {
+        if (res && res.ok) return;
+        toast("Geri alınamadı");
+        reloadWords();
+      })
+    );
+  }
+
+  function flashAdded(wordEl) {
+    wordEl.dataset.flash = "+ eklendi";
+    wordEl.classList.add("ak-word--added");
+    setTimeout(() => wordEl.classList.remove("ak-word--added"), 900);
   }
 
   function cardButton(cls, text, act) {
@@ -2280,7 +2505,16 @@
     close.setAttribute("aria-label", "Kapat");
     const state = el("span", "ak-card-state");
     state.lang = "tr"; // büyük harfe çevirirken "yeni" → "YENİ"
-    head.append(el("span", "ak-card-word", card.word), state, close);
+    const spkWord = speakerButton("speak-word", "Kelimeyi seslendir (S)");
+    const wordWrap = el("span", "ak-card-wordwrap");
+    wordWrap.append(el("span", "ak-card-word", card.word), spkWord);
+    head.append(wordWrap, state, close);
+    const voiceNote = el("div", "ak-card-note ak-card-voice", "Bu dil için ses bulunamadı");
+    voiceNote.hidden = true;
+
+    const auto = el("div", "ak-card-auto");
+    auto.hidden = true;
+    auto.append(el("span", "", "Bilmediklerime eklendi"), cardButton("ak-btn ak-btn--link", "Geri al", "undo"));
 
     const tr = el("div", "ak-card-tr");
     const alt = el("div", "ak-card-alt");
@@ -2288,17 +2522,21 @@
     const ai = el("div", "ak-card-ai");
 
     const ctx = el("div", "ak-card-ctx");
+    const ctxText = el("span", "ak-card-ctxtext");
+    const spkCtx = speakerButton("speak-ctx", "Cümleyi seslendir");
+    spkCtx.classList.add("ak-spk--sm");
     for (const tok of Pure.tokenize(Pure.flat(card.cue.text), getSegmenter())) {
-      if (tok.type === "word" && Pure.normalizeWordId(tok.text) === card.id) ctx.append(el("mark", "", tok.text));
-      else ctx.append(document.createTextNode(tok.text));
+      if (tok.type === "word" && Pure.normalizeWordId(tok.text) === card.id) ctxText.append(el("mark", "", tok.text));
+      else ctxText.append(document.createTextNode(tok.text));
     }
+    ctx.append(ctxText, spkCtx);
 
     const actions = el("div", "ak-card-actions");
     const extra = el("div", "ak-card-extra");
-    const hint = el("div", "ak-card-hint", "1 / Enter: bilmiyorum · 2: biliyorum · Esc: kapat");
-    root.append(head, tr, alt, dict, ai, ctx, actions, extra, hint);
+    const hint = el("div", "ak-card-hint", "1 / Enter: bilmiyorum · 2: biliyorum · S: dinle · Esc: kapat");
+    root.append(auto, head, voiceNote, tr, alt, dict, ai, ctx, actions, extra, hint);
     card.el = root;
-    card.parts = { state, tr, alt, dict, ai, actions, extra };
+    card.parts = { state, auto, tr, alt, dict, ai, actions, extra, spkWord, spkCtx, voiceNote };
   }
 
   function strList(value, max) {
@@ -2312,8 +2550,10 @@
   };
 
   function fillCard(card) {
-    const { state, tr, alt, dict, ai, actions, extra } = card.parts;
+    const { state, auto, tr, alt, dict, ai, actions, extra } = card.parts;
     const look = card.lookup;
+    auto.hidden = !card.auto;
+    syncSpeak(card);
 
     // çeviri + alternatifler
     if (!look) {
@@ -2446,8 +2686,9 @@
   function closeCard() {
     const card = UI.card;
     if (!card) return;
+    stopSpeaking();
     UI.card = null;
-    card.anchor.classList.remove("ak-word--active");
+    card.anchor.classList.remove("ak-word--active", "ak-word--peek");
     if (card.el) card.el.remove();
   }
 
@@ -2525,12 +2766,12 @@
       return;
     }
     const ctx = contextFor(card.cue);
-    S.words.set(card.id, learned); // iyimser: renk hemen değişsin
-    refreshWordMarks();
+    setOptimistic(card.id, learned); // iyimser: renk hemen değişsin
     closeCard();
     toast(label);
 
-    const work = ws === "new" ? saveNewFromCard(card, ctx, learned) : send({ type: "updateWord", id: card.id, patch: { learned } });
+    const id = card.id;
+    const work = chainWrite(id, () => (ws === "new" ? saveNewFromCard(card, ctx, learned) : send({ type: "updateWord", id, patch: { learned } })));
     work.then(
       guard((res) => {
         if (res && res.ok) return;
@@ -2540,16 +2781,27 @@
     );
   }
 
-  async function saveNewFromCard(card, ctx, learned) {
+  // wait: otomatik eklemede lookup için beklenecek süre; aşılırsa çevirisiz kaydedilir ve
+  // çeviri sonradan gelirse updateWord ile eklenir.
+  async function saveNewFromCard(card, ctx, learned, wait) {
     try {
       const [look, tr, ai] = await Promise.all([
-        withTimeout(card.promise || Promise.resolve(null), 6000),
-        sentenceTranslation(ctx),
+        withTimeout(card.promise || Promise.resolve(null), wait || 6000),
+        wait ? withTimeout(sentenceTranslation(ctx), wait) : sentenceTranslation(ctx),
         // AI yanıtı kaydı bekletmesin: yalnızca hazırsa kullanılır
         withTimeout(card.aiPromise || Promise.resolve(null), 50)
       ]);
       if (S.dead) return { ok: false };
       const ok = !!(look && look.ok);
+      if (wait && !look && card.promise) {
+        card.promise.then(
+          guard((late) => {
+            if (!late || !late.ok || typeof late.translation !== "string" || !late.translation) return;
+            if (S.words.get(card.id) !== false) return; // bu arada kaldırıldı ya da biliyorum yapıldı
+            chainWrite(card.id, () => send({ type: "updateWord", id: card.id, patch: { translation: late.translation } }));
+          })
+        );
+      }
       let examples = aiExamples(ai);
       if (!examples.length && ok) examples = strList(look.examples, 3).map((t) => ({ text: t.slice(0, 300), translation: "" }));
       return await send({
@@ -2610,7 +2862,8 @@
     card.busy = true;
     fillCard(card);
     try {
-      const res = await send({ type: "removeWord", id: card.id });
+      card.auto = null;
+      const res = await chainWrite(card.id, () => send({ type: "removeWord", id: card.id }));
       if (S.dead) return;
       if (res && res.ok) {
         S.words.delete(card.id);
@@ -2643,8 +2896,9 @@
     } catch {
       return;
     }
-    storageGet(["settings", "words"]).then(
+    storageGet(["settings", "words", "hintSeen"]).then(
       guard((data) => {
+        S.hintSeen = data.hintSeen === true;
         applySettings(data.settings);
         setWords(data.words);
       })

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Çalış | Altyazı Koçu</title>
+  <script src="../shared/theme.js"></script>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="study.css">
+</head>
+<body data-page="study">
+  <div class="app">
+    <nav id="app-nav" class="app-nav"></nav>
+    <main class="app-main">
+      <div class="app-content app-content--narrow">
+
+        <!-- Ana ekran: sayılar, tur ayarları, oyun kartları, ilerleme. -->
+        <div id="study-home">
+          <header class="page-head">
+            <div class="page-head-text">
+              <h1>Çalış</h1>
+              <p class="lead">Bilmediklerim listendeki kelimeleri kısa oyunlarla tekrar et. Bildiğin kelime daha seyrek, zorlandığın kelime daha sık gelir.</p>
+            </div>
+          </header>
+
+          <div id="home-ready" hidden>
+            <dl class="today" aria-label="Bugünün özeti">
+              <div class="today-item today-item--main">
+                <dt>Bugün tekrar zamanı gelen</dt>
+                <dd><span id="n-due">0</span> <span class="today-unit">kelime</span></dd>
+              </div>
+              <div class="today-item">
+                <dt>Bilmediğim</dt>
+                <dd id="n-unknown">0</dd>
+              </div>
+              <div class="today-item">
+                <dt>Bugün çalışılan</dt>
+                <dd id="n-seen">0</dd>
+              </div>
+              <div class="today-item">
+                <dt>Doğru oranı</dt>
+                <dd id="n-rate">–</dd>
+              </div>
+              <div class="today-item">
+                <dt>Seri</dt>
+                <dd><span id="n-streak">0</span> <span class="today-unit">gün</span></dd>
+              </div>
+            </dl>
+
+            <section class="section" aria-labelledby="h-round">
+              <div class="section-head"><h2 id="h-round">Tur</h2></div>
+              <div class="rows">
+                <label class="row row--wide" for="source">
+                  <span class="row-text">
+                    <span class="row-label">Kaynak</span>
+                    <span class="row-desc">Tüm kelimelerinle ya da yalnızca seçtiğin dizi/filmden kaydettiklerinle çalış.</span>
+                  </span>
+                  <span class="row-control">
+                    <select id="source" class="select">
+                      <option value="">Tüm dizi ve filmler</option>
+                    </select>
+                  </span>
+                </label>
+                <label class="row" for="due-only">
+                  <span class="row-text">
+                    <span class="row-label">Yalnızca zamanı gelenler</span>
+                    <span class="row-desc">Açıkken tura yalnızca bugün tekrar zamanı gelmiş kelimeler girer.</span>
+                  </span>
+                  <span class="row-control"><input type="checkbox" id="due-only" class="switch" role="switch"></span>
+                </label>
+                <div class="row">
+                  <span class="row-text">
+                    <span class="row-label" id="len-label">Tur uzunluğu</span>
+                    <span class="row-desc">Bir turda sorulacak kelime sayısı.</span>
+                  </span>
+                  <span class="row-control">
+                    <span class="seg" id="round-size" role="group" aria-labelledby="len-label">
+                      <button type="button" data-value="5">5</button>
+                      <button type="button" data-value="10">10</button>
+                      <button type="button" data-value="20">20</button>
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              <p id="pool-note" class="note" hidden></p>
+
+              <div class="mixed">
+                <div class="mixed-text">
+                  <h3>Karışık tur</h3>
+                  <p id="mixed-desc" class="muted small"></p>
+                </div>
+                <button type="button" id="start-mixed" class="btn btn-primary btn-lg">Karışık tura başla</button>
+              </div>
+            </section>
+
+            <section class="section" aria-labelledby="h-games">
+              <div class="section-head">
+                <h2 id="h-games">Oyunlar</h2>
+                <p class="muted small">Tek bir oyunla çalışmak için seç.</p>
+              </div>
+              <ul id="games" class="game-grid"></ul>
+            </section>
+
+            <section class="section" aria-labelledby="h-boxes">
+              <div class="section-head">
+                <h2 id="h-boxes">Kutular</h2>
+                <p class="muted small">Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur; yanlışta ilk kutuya döner. Son kutudaki kelimeleri “biliyorum” olarak işaretleyebilirsin.</p>
+              </div>
+              <ol id="box-chart" class="box-chart"></ol>
+              <p id="untranslated" class="muted small" hidden></p>
+            </section>
+          </div>
+
+          <section id="home-empty" class="empty" hidden>
+            <span data-icon="layers" data-icon-size="22"></span>
+            <h2 id="home-empty-title">Çalışılacak kelime yok</h2>
+            <p id="home-empty-text"></p>
+            <a class="btn" id="home-empty-link" href="../help/help.html">Nasıl kelime eklenir?</a>
+          </section>
+        </div>
+
+        <!-- Tur: üst şerit + oyunun çizdiği sahne + geri bildirim. -->
+        <section id="round" class="round" aria-labelledby="round-title" hidden>
+          <header class="round-top">
+            <div class="round-head">
+              <h1 id="round-title" class="round-title"></h1>
+              <p id="round-progress" class="round-progress"></p>
+            </div>
+            <button type="button" id="round-exit" class="btn btn-ghost btn-sm">Turu bitir <kbd>Esc</kbd></button>
+          </header>
+          <div class="meter" aria-hidden="true"><div class="meter-fill" id="round-bar"></div></div>
+          <div id="round-stage" class="round-stage"></div>
+          <div id="round-feedback" class="feedback" hidden></div>
+          <p id="round-live" class="visually-hidden" role="status" aria-live="polite"></p>
+        </section>
+
+        <!-- Tur sonu -->
+        <section id="summary" class="summary" aria-labelledby="summary-title" hidden>
+          <h1 id="summary-title" tabindex="-1"></h1>
+          <p id="summary-text" class="lead"></p>
+          <div id="summary-body"></div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/shell.js"></script>
+  <script src="../shared/data.js"></script>
+  <script src="core.js"></script>
+  <script src="round.js"></script>
+  <script src="games/cards.js"></script>
+  <script src="games/match.js"></script>
+  <script src="games/choice.js"></script>
+  <script src="games/typing.js"></script>
+  <script src="study.js"></script>
+</body>
+</html>

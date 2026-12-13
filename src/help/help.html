@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yardım | Altyazı Koçu</title>
+  <script src="../shared/theme.js"></script>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="help.css">
+</head>
+<body data-page="help">
+  <div class="app">
+    <nav id="app-nav" class="app-nav"></nav>
+    <main class="app-main">
+      <div class="app-content">
+        <header class="page-head">
+          <div class="page-head-text">
+            <h1>Yardım</h1>
+            <p class="lead">Altyazı Koçu, dizi ve film izlerken altyazıyı çevirir, cümle cümle gezmeni sağlar ve tıkladığın kelimeleri defterine kaydeder.</p>
+          </div>
+        </header>
+
+        <div class="help">
+          <nav class="help-toc" aria-label="Bu sayfada">
+            <a href="#nasil">Nasıl çalışır</a>
+            <a href="#kisayollar">Kısayollar</a>
+            <a href="#renkler">Renklerin anlamı</a>
+            <a href="#calis">Çalış ve oyunlar</a>
+            <a href="#siteler">Siteler ve sınırlar</a>
+            <a href="#sorun">Sorun giderme</a>
+            <a href="#gizlilik">Gizlilik</a>
+          </nav>
+
+          <div class="help-body">
+            <section class="section" id="nasil" aria-labelledby="h-nasil">
+              <h2 id="h-nasil">Nasıl çalışır</h2>
+              <ol class="howto">
+                <li>
+                  <h3>Videoyu aç, oynatıcının altyazısını etkinleştir</h3>
+                  <p>Netflix'te ya da altyazılı video oynatan başka bir sitede, öğrendiğin dilde (örneğin İngilizce) altyazıyı aç. Eklenti altyazıyı algılayınca videonun üstünde kendi iki satırını gösterir: orijinal ve altında çevirisi.</p>
+                </li>
+                <li>
+                  <h3>Cümle cümle ilerle</h3>
+                  <p><kbd>A</kbd> ve <kbd>D</kbd> ile önceki ve sonraki cümleye geç, <kbd>W</kbd> ile cümleyi yeniden dinle. <kbd>Q</kbd> her cümlenin sonunda videoyu durdurur; hazır olunca oynatıcıdan devam edersin.</p>
+                </li>
+                <li>
+                  <h3>Bilmediğin kelimeye tıkla</h3>
+                  <p>Sol tık kelimenin çevirisini, alternatif anlamlarını ve varsa örnek cümlelerini küçük bir kartta açar ve kelimeyi bilmediklerine ekler. Yanlışlıkla eklediysen karttaki <strong>Geri al</strong>'a bas. Yalnızca bakmak için sağ tıkla. Kartta <kbd>1</kbd> Bilmiyorum, <kbd>2</kbd> Biliyorum, <kbd>Esc</kbd> kapat.</p>
+                  <p>Kart açılınca kelime sesli okunur; karttaki hoparlör düğmeleriyle (ya da <kbd>S</kbd> ile) kelimeyi ve geçtiği cümleyi yeniden dinleyebilirsin. Seslendirme tarayıcının ve işletim sisteminin yerleşik seslerini kullanır; o dil için ses yüklü değilse düğme soluk görünür. Otomatik okumayı ve okuma hızını <a href="../settings/settings.html#oynatma">Ayarlar</a>'dan değiştirebilirsin.</p>
+                </li>
+                <li>
+                  <h3>Sonra burada tekrar et</h3>
+                  <p>Kelimeler geçtikleri cümle, dizi ya da film adı ve sahnenin zamanıyla <a href="../vocab/vocab.html">Kelime Defteri</a>'nde toplanır. <a href="../study/study.html">Çalış</a> bölümünde kısa oyunlarla tekrar edebilir (<a href="#calis">ayrıntı</a>), defteri CSV (Anki'ye uygun) ya da JSON olarak indirebilirsin.</p>
+                </li>
+              </ol>
+            </section>
+
+            <section class="section" id="kisayollar" aria-labelledby="h-kisayollar">
+              <h2 id="h-kisayollar">Kısayollar</h2>
+              <p class="section-lead">Yalnızca altyazılı bir video algılandığında, bir yazı alanına yazmıyorken ve Ctrl/Alt basılı değilken çalışır. Diğer sayfalarda bu tuşlara dokunulmaz.</p>
+              <table class="table table--stack">
+                <thead><tr><th scope="col">Tuş</th><th scope="col">Ne yapar</th></tr></thead>
+                <tbody>
+                  <tr><td><kbd>A</kbd></td><td>Önceki cümleye gider ve oynatır</td></tr>
+                  <tr><td><kbd>D</kbd></td><td>Sonraki cümleye gider ve oynatır</td></tr>
+                  <tr><td><kbd>W</kbd></td><td>Şu anki cümleyi baştan oynatır</td></tr>
+                  <tr><td><kbd>Q</kbd></td><td>Cümle sonunda otomatik durmayı açar ya da kapatır</td></tr>
+                  <tr><td><kbd>E</kbd></td><td>Çeviri satırını gizler ya da gösterir</td></tr>
+                  <tr><td><kbd>R</kbd></td><td>Bulanık çeviriyi açar (bulanık çeviri ayarı açıkken); sonraki cümleye kadar açık kalır</td></tr>
+                  <tr><td><kbd>S</kbd></td><td>Kelimeyi seslendirir (yalnızca kelime kartı açıkken)</td></tr>
+                  <tr><td><kbd class="kbd-wide">Sol tık</kbd></td><td>Kelimeyi çevirir ve bilmediklerine ekler</td></tr>
+                  <tr><td><kbd class="kbd-wide">Sağ tık</kbd></td><td>Kelimeyi yalnızca çevirir, hiçbir şey kaydetmez</td></tr>
+                </tbody>
+              </table>
+              <h3 class="subhead">Kelime kartı açıkken</h3>
+              <table class="table table--stack">
+                <thead><tr><th scope="col">Tuş</th><th scope="col">Ne yapar</th></tr></thead>
+                <tbody>
+                  <tr><td><kbd>1</kbd> ya da <kbd>Enter</kbd></td><td>Bilmiyorum olarak işaretler</td></tr>
+                  <tr><td><kbd>2</kbd></td><td>Biliyorum olarak işaretler</td></tr>
+                  <tr><td><kbd>Esc</kbd></td><td>Kartı kapatır</td></tr>
+                </tbody>
+              </table>
+              <p class="note"><span data-icon="info" data-icon-size="16"></span><span>Sol tıkın kelimeyi kendiliğinden eklemesini istemiyorsan <a href="../settings/settings.html#oynatma">Ayarlar</a>'dan “Kelimeye sol tıklayınca bilmediklerime ekle”yi kapat.</span></p>
+            </section>
+
+            <section class="section" id="renkler" aria-labelledby="h-renkler">
+              <h2 id="h-renkler">Renklerin anlamı</h2>
+              <p class="section-lead">Altyazıdaki her kelime üç durumdan birindedir ve buna göre görünür.</p>
+              <p class="legend" data-legend aria-hidden="true">
+                <span class="legend-item"><span class="wordmark-new">yeni</span></span>
+                <span class="legend-item"><span class="wordmark-unknown">bilmiyorum</span></span>
+                <span class="legend-item"><span>biliyorum</span></span>
+              </p>
+              <dl class="defs">
+                <div><dt>Yeni</dt><dd>Henüz işaretlemediğin kelime. İnce mavi bir alt çizgiyle görünür.</dd></div>
+                <div><dt>Bilmiyorum</dt><dd>Defterine eklediğin, öğrenmekte olduğun kelime. Kehribar renkte yazılır.</dd></div>
+                <div><dt>Biliyorum</dt><dd>Bildiğini işaretlediğin kelime. Sade, işaretsiz görünür.</dd></div>
+              </dl>
+              <p class="section-lead">Kartta “Cümledeki diğer yeni kelimeleri biliyorum” düğmesi, o cümlede kalan yeni kelimeleri tek seferde biliyorum yapar. Renkleri ve işaretleri <a href="../settings/settings.html#kelimeler">Ayarlar</a>'dan değiştirebilir ya da kapatabilirsin.</p>
+            </section>
+
+            <section class="section" id="calis" aria-labelledby="h-calis">
+              <h2 id="h-calis">Çalış ve oyunlar</h2>
+              <p class="section-lead"><a href="../study/study.html">Çalış</a> bölümü, bilmediklerim listendeki çevirisi kayıtlı kelimeleri kısa turlarla (5, 10 ya da 20 kelime) sorar. Tek bir oyun seçebilir ya da oyunları sırayla karıştıran “Karışık tur”u başlatabilirsin.</p>
+              <table class="table table--stack">
+                <thead><tr><th scope="col">Oyun</th><th scope="col">Nasıl oynanır</th></tr></thead>
+                <tbody>
+                  <tr><td>Kartlar</td><td>Kelimeyi gör, <kbd>Space</kbd> ile çevir, kendini değerlendir: <kbd>1</kbd> Bilemedim, <kbd>2</kbd> Biliyordum.</td></tr>
+                  <tr><td>Eşleştirme</td><td>Kelimeleri çevirileriyle eşleştir (kelimeler <kbd>1</kbd>–<kbd>6</kbd>, çeviriler <kbd>A</kbd>–<kbd>F</kbd>). Süre ve hata sayılır.</td></tr>
+                  <tr><td>Çoktan seçmeli</td><td>Dört seçenekten doğrusunu seç (<kbd>1</kbd>–<kbd>4</kbd>); bazen kelime, bazen çeviri sorulur.</td></tr>
+                  <tr><td>Yazma</td><td>Çevirisi gösterilen kelimeyi yaz. <kbd>?</kbd> ipucu verir (ipucuyla bilinen kelime yeniden sorulur); yanlışta doğru yazım harf harf gösterilir.</td></tr>
+                  <tr><td>Boşluk doldurma</td><td>Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç. Cümlesi olmayan kelimeler bu oyuna gelmez.</td></tr>
+                  <tr><td>Dinleme</td><td>Kelimeyi dinle ve yaz (<kbd>↑</kbd> yeniden, <kbd>↓</kbd> yavaş dinle). Tarayıcıda öğrendiğin dil için ses yüklü değilse bu oyun kapalıdır.</td></tr>
+                </tbody>
+              </table>
+              <h3 class="subhead">Aralıklı tekrar</h3>
+              <p>Her kelime 0–5 arası bir kutudadır. Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur (1, 2, 4, 8, 16 gün sonra); yanlışta ilk kutuya döner ve aynı gün yeniden gelir. Turlara önce tekrar zamanı gelen ve en düşük kutudaki kelimeler alınır. Son kutuya ulaşan kelimeler için tur sonunda “Artık biliyorum” önerilir; oyunlar bir kelimeyi kendiliğinden “biliyorum” yapmaz.</p>
+            </section>
+
+            <section class="section" id="siteler" aria-labelledby="h-siteler">
+              <h2 id="h-siteler">Desteklenen siteler ve sınırlar</h2>
+              <dl class="defs">
+                <div><dt>Netflix</dt><dd>Seçtiğin altyazı dosyası yakalanır; zamanlamalar tam bilindiği için cümleler arası gezinme ve otomatik durma hassastır.</dd></div>
+                <div><dt>Diğer siteler</dt><dd>Sayfada ya da sayfadaki bir oynatıcı çerçevesinde bir video ve metin tabanlı altyazı bulunduğunda eklenti kendiliğinden devreye girer. Altyazı bulunamazsa hiçbir şey göstermez ve tuşlara karışmaz.</dd></div>
+                <div><dt>Bir sitede kapatmak</dt><dd>O sitedeyken araç çubuğundaki eklenti penceresinden “Bu sitede kapalı” anahtarını aç.</dd></div>
+              </dl>
+              <h3 class="subhead">Sınırlar</h3>
+              <ul class="bullets">
+                <li><strong>Görüntüye gömülü ya da resim tabanlı altyazılar çevrilemez.</strong> Eklenti yalnızca metin olarak gelen altyazıları okuyabilir.</li>
+                <li><strong>Tam ekran:</strong> Bazı oynatıcılar tam ekranı doğrudan video öğesinin üzerinde açar. Bu durumda eklentinin altyazısı çizilemez, oynatıcının kendi altyazısı görünmeye devam eder. Mümkünse oynatıcının kendi tam ekran düğmesini kullan.</li>
+                <li><strong>Korumalı çerçeveler:</strong> Bazı siteler oynatıcıyı eklentilerin erişemediği çerçevelerde çalıştırır ya da altyazıyı okunamayacak biçimde yükler. Bu sitelerde eklenti çalışmayabilir ya da “sınırlı mod”da çalışır: yalnızca görmüş olduğun cümlelere geri dönülebilir.</li>
+                <li>Site güncellemeleri (özellikle Netflix) eklentinin altyazıyı bulma yöntemini bozabilir.</li>
+              </ul>
+            </section>
+
+            <section class="section" id="sorun" aria-labelledby="h-sorun">
+              <h2 id="h-sorun">Sorun giderme</h2>
+              <table class="table table--stack">
+                <thead><tr><th scope="col">Sorun</th><th scope="col">Deneyebileceklerin</th></tr></thead>
+                <tbody>
+                  <tr><td>Altyazı hiç görünmüyor</td><td>Oynatıcının kendi altyazısı açık mı? Sekmeyi yenile. Eklenti penceresinde eklentinin açık olduğunu ve sitenin kapatılmadığını denetle.</td></tr>
+                  <tr><td>Yükledikten ya da güncelledikten sonra çalışmıyor</td><td>Açık video sekmelerini yenile.</td></tr>
+                  <tr><td>“Çeviri şu an yapılamıyor”</td><td>İnternet bağlantını denetle. Çeviri servisi geçici olarak istekleri sınırlamış olabilir; birkaç dakika sonra yeniden dene.</td></tr>
+                  <tr><td>Çeviri satırı yok</td><td><kbd>E</kbd> tuşuyla ya da Ayarlar'dan çeviri satırını aç. Altyazı zaten çeviri dilindeyse çeviri gösterilmez.</td></tr>
+                  <tr><td><kbd>A</kbd> / <kbd>D</kbd> beklenen cümleye gitmiyor</td><td>Eklenti “sınırlı mod”da olabilir (altyazı dosyası yakalanamadı). Altyazıyı kapatıp yeniden açmayı ya da sayfayı yenilemeyi dene.</td></tr>
+                  <tr><td>Kısayollar çalışmıyor</td><td>Önce videoya bir kez tıkla; bir yazı alanında olmadığından ve Ctrl/Alt basılı olmadığından emin ol.</td></tr>
+                  <tr><td>Tam ekranda eklentinin altyazısı kayboluyor</td><td>Oynatıcının kendi tam ekran düğmesini kullan (yukarıdaki “Tam ekran” sınırına bak).</td></tr>
+                  <tr><td>Kartta “AI hazır değil” yazıyor</td><td><a href="../setup/setup.html">Cihaz içi AI</a> sayfasından modelin kurulu olduğunu denetle. Cihazın gereksinimleri karşılamıyorsa bu özellik kullanılamaz.</td></tr>
+                  <tr><td>AI “zaman aşımı” veriyor</td><td>İlk kullanımda model belleğe yüklenirken olabilir; aynı kelimeye yeniden tıkla. Sürekli oluyorsa cihazın model için yavaş olabilir.</td></tr>
+                  <tr><td>“Cihaz içi” seçili ama çeviriler Google'dan geliyor</td><td>Dil paketi (öğrendiğin dil → çeviri dili) kurulmamış olabilir ya da cihaz içi çeviri gecikiyordur; eklenti bu durumda bilerek Google'a döner.</td></tr>
+                </tbody>
+              </table>
+            </section>
+
+            <section class="section" id="gizlilik" aria-labelledby="h-gizlilik">
+              <h2 id="h-gizlilik">Gizlilik</h2>
+              <p class="section-lead">Hesap, analiz ya da izleme yoktur. Hangi veri nereye gider:</p>
+              <dl class="defs">
+                <div><dt>Google Translate'e gider</dt><dd>Çevrilen altyazı cümleleri ve baktığın kelimeler. Bunun için Google Translate'in resmi olmayan, anahtarsız genel ucu (<code>translate.googleapis.com</code>) kullanılır; hizmet garantisi yoktur, yavaşlayabilir ya da kapanabilir.</dd></div>
+                <div><dt>Bu tarayıcıda kalır</dt><dd>Ayarların, kelime defterin ve önbellek yalnızca Chrome'un bu profildeki yerel deposunda saklanır. Yedek almak için defteri JSON olarak indir.</dd></div>
+                <div><dt>Cihaz içi AI açıksa</dt><dd>Dil paketi hazırken cümleler bilgisayarında çevrilir ve kelime açıklamaları bilgisayarında üretilir. Yine de şu durumlarda Google'a istek gider: altyazının dili henüz algılanmamışken, cihaz içi çeviri geciktiğinde ya da hata verdiğinde ve kelime kartındaki sözlük sorgularında. AI'nin ürettiği açıklama ve örnekler de aynı çeviri hattıyla çevrilir.</dd></div>
+                <div><dt>İzin</dt><dd>Eklenti, altyazıyı bulabilmek için tüm sitelerde çalışma izni ister. Altyazılı video bulunmayan sayfalarda hiçbir şey yapmaz.</dd></div>
+              </dl>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/shell.js"></script>
+</body>
+</html>

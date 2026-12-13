@@ -33,7 +33,10 @@
     colorUnknown: "#f2b84b",
     colorNew: "#8ecbff",
     uiTheme: "system",
-    clickToSave: true
+    clickToSave: true,
+    speakOnClick: true,
+    speechRate: 0.9,
+    studyRoundSize: 10
   };
 
   const LANGS = [

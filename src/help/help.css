@@ -1,0 +1,86 @@
+/* Yardım — yalnızca düzen. Bileşenler ve renkler ../shared/ui.css içinde. */
+
+html { scroll-behavior: smooth; scroll-padding-top: var(--s5); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.help {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 0 var(--s8);
+  align-items: start;
+}
+.help-body { grid-column: 1; grid-row: 1; min-width: 0; max-width: 700px; }
+.help-toc {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: var(--s6);
+  display: flex;
+  flex-direction: column;
+  margin-top: 40px;
+  padding-left: var(--s4);
+  border-left: 1px solid var(--border);
+}
+.help-toc a { padding: 5px 0; color: var(--text-muted); font-size: var(--fs-sm); text-decoration: none; }
+.help-toc a:hover { color: var(--text); }
+
+.help-body h2 { font-size: var(--fs-xl); }
+.section-lead { margin-top: var(--s2); color: var(--text-muted); }
+.help-body .table, .help-body .legend, .help-body .defs, .help-body .note { margin-top: var(--s4); }
+.help-body .table td:first-child { width: 34%; font-weight: 500; }
+#kisayollar .table td:first-child { width: 130px; white-space: nowrap; }
+
+.howto { margin-top: var(--s4); counter-reset: step; }
+.howto li {
+  counter-increment: step;
+  position: relative;
+  padding: var(--s4) 0 var(--s4) 48px;
+  border-top: 1px solid var(--border);
+}
+.howto li:last-child { border-bottom: 1px solid var(--border); }
+.howto li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 14px;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 650;
+  line-height: 28px;
+  text-align: center;
+}
+.howto p { margin-top: 2px; color: var(--text-muted); line-height: 1.7; }
+
+.defs > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--s1) var(--s5); padding: var(--s3) 0; border-top: 1px solid var(--border); }
+.defs > div:last-child { border-bottom: 1px solid var(--border); }
+.defs dt { font-weight: 600; }
+.defs dd { color: var(--text-muted); }
+
+.bullets { margin-top: var(--s3); padding-left: 18px; list-style: disc; color: var(--text-muted); }
+.bullets li + li { margin-top: var(--s2); }
+.bullets strong { color: var(--text); }
+
+@media (max-width: 1000px) {
+  .help { display: block; }
+  .help-toc {
+    position: static;
+    flex-direction: row;
+    gap: var(--s1) var(--s4);
+    margin-top: var(--s3);
+    padding-left: 0;
+    border-left: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .help-toc::-webkit-scrollbar { display: none; }
+  .help-toc a { flex: none; padding: 6px 0; }
+  .help-toc + .help-body > .section:first-child { margin-top: var(--s6); }
+}
+
+@media (max-width: 560px) {
+  .defs > div { grid-template-columns: minmax(0, 1fr); }
+  .help-body .table td:first-child, #kisayollar .table td:first-child { width: 100%; color: var(--text); white-space: normal; }
+  .howto li { padding-left: 40px; }
+}

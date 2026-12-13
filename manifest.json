@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Netflix ve altyazılı video oynatan diğer sitelerde çift altyazı, cümle cümle gezinme ve kelime defteri.",
   "minimum_chrome_version": "111",
-  "permissions": ["storage", "activeTab", "offscreen"],
+  "permissions": ["storage", "activeTab", "offscreen", "tts"],
   "host_permissions": ["<all_urls>"],
   "icons": {
     "16": "icons/icon16.png",

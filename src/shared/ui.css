@@ -3,7 +3,7 @@
    Sayfaya özel CSS yalnızca düzen içindir; renk/yarıçap/boşluk için aşağıdaki belirteçleri kullan.
 
    BELİRTEÇLER  --bg (zemin) --bg-subtle (kenar çubuğu, iç zemin) --bg-inset (ray, kbd) --bg-hover
-                --border --border-strong   --text --text-muted --text-faint
+                --border --border-strong --control-border (girdi kenarı, 3:1)   --text --text-muted --text-faint
                 --accent (kehribar dolgu) --accent-ink (dolgu üstü yazı) --accent-text (kehribar yazı)
                 --accent-soft (seçili zemin)   --success/--warning/--danger/--info (+ -soft)
                 --s1…--s8 = 4 8 12 16 20 24 32 48 px   --r-sm 4  --r-md 6  --r-lg 10
@@ -37,6 +37,9 @@
    İKON         <span data-icon="ad"></span> (shell.js doldurur) ya da AK.icon("ad", boyut)
                 adlar: book layers sliders cpu help sun moon monitor search download upload trash
                 check x alert info external chevron arrow-left refresh shield keyboard volume play
+                shuffle link list cloze clock lightbulb
+   DİNLE        AK.speak.button(metin, dil) → .speak-btn (o dil için ses yoksa gizli); kelimeyle yan yana
+                dizmek için .word-line ( başlık/kelime + düğme )
    ALTYAZI      .preview (film karesi önizlemesi; --ak-* değişkenleri)  .wordmark-new / -unknown
    YARDIMCI     .muted .small .nowrap .visually-hidden .stack-sm/.stack-md (dikey boşluk) .cluster (yatay, sarar)
    JS           AK.settings, AK.loadSettings(), AK.patchSettings(), AK.onSettings(fn), AK.send(msg),
@@ -53,6 +56,7 @@
   --bg-hover: #f0f2f4;
   --border: #e1e4e8;
   --border-strong: #c6cbd2;
+  --control-border: #8a909a;
   --text: #1b1e23;
   --text-muted: #59606a;
   --text-faint: #6c737d;
@@ -97,6 +101,7 @@
   --bg-hover: #202226;
   --border: #2b2e34;
   --border-strong: #43474f;
+  --control-border: #6c727c;
   --text: #e9eaec;
   --text-muted: #a4a9b1;
   --text-faint: #8d929b;
@@ -353,8 +358,9 @@ kbd {
 label.row { cursor: pointer; }
 .row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .row-label { font-weight: 500; }
-.row-desc { margin-top: 1px; max-width: 60ch; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
+.row-desc { margin-top: 1px; max-width: 72ch; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
 .row-control { flex: none; display: flex; align-items: center; gap: var(--s3); max-width: 100%; }
+.row--wide .row-text { min-width: 45%; }
 .row.is-disabled { cursor: default; }
 .row.is-disabled .row-label { color: var(--text-muted); }
 @media (max-width: 560px) {
@@ -535,7 +541,7 @@ label.row { cursor: pointer; }
 .select, .field {
   min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--r-md);
   background-color: var(--bg);
   color: var(--text);
@@ -553,7 +559,7 @@ label.row { cursor: pointer; }
   cursor: pointer;
   text-overflow: ellipsis;
 }
-.select:hover, .field:hover { border-color: var(--text-faint); }
+.select:hover, .field:hover { border-color: var(--text-muted); }
 .select:focus-visible, .field:focus-visible { outline-offset: 0; border-color: var(--focus); border-radius: var(--r-md); }
 .select:disabled, .field:disabled { opacity: 0.5; cursor: default; }
 .field { width: 100%; }
@@ -945,3 +951,10 @@ textarea.field { display: block; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* ---------- dinle düğmesi (AK.speak.button) ---------- */
+
+.word-line { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
+.word-line > :first-child { min-width: 0; }
+.speak-btn { flex: none; color: var(--text-muted); }
+.speak-btn:hover { color: var(--accent-text); }
