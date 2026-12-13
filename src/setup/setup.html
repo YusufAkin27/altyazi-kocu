@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cihaz içi AI kurulumu | Altyazı Koçu</title>
+  <link rel="stylesheet" href="setup.css">
+</head>
+<body>
+  <main class="page">
+    <header class="top">
+      <h1>Cihaz içi AI kurulumu</h1>
+      <p class="lead">Chrome'un yerleşik modellerini bu bilgisayara indirir, gerçek birer istekle hızını ölçer ve Altyazı Koçu'nun ayarlarını ölçüme göre seçer.</p>
+      <p class="pair" id="pair"></p>
+      <div class="start">
+        <button type="button" id="run" class="btn btn-primary" disabled>Kur ve optimize et</button>
+        <p id="run-note" class="start-note">İndirme bitene kadar bu sekmeyi açık tut. Sekme kapanırsa indirme Chrome'da sürebilir, ama hız testi ve otomatik ayar yapılmaz.</p>
+      </div>
+    </header>
+
+    <ol class="steps" id="steps">
+      <li class="step" id="step-check" data-state="idle">
+        <div class="step-head">
+          <h2>Uygunluk denetimi</h2>
+          <span class="step-status" aria-live="polite"></span>
+        </div>
+        <div class="step-body"></div>
+      </li>
+
+      <li class="step" id="step-pack" data-state="idle">
+        <div class="step-head">
+          <h2>Çeviri dil paketi</h2>
+          <span class="step-status" aria-live="polite"></span>
+        </div>
+        <div class="step-body"></div>
+        <progress max="1" value="0" hidden></progress>
+        <button type="button" class="btn btn-retry" data-retry="pack" hidden>Yeniden dene</button>
+      </li>
+
+      <li class="step" id="step-model" data-state="idle">
+        <div class="step-head">
+          <h2>Kelime yardımcısı modeli (Gemini Nano)</h2>
+          <span class="step-status" aria-live="polite"></span>
+        </div>
+        <div class="step-body"></div>
+        <progress max="1" value="0" hidden></progress>
+        <button type="button" class="btn btn-retry" data-retry="model" hidden>Yeniden dene</button>
+      </li>
+
+      <li class="step" id="step-bench" data-state="idle">
+        <div class="step-head">
+          <h2>Hız testi</h2>
+          <span class="step-status" aria-live="polite"></span>
+        </div>
+        <div class="step-body"></div>
+        <button type="button" class="btn btn-retry" data-retry="bench" hidden>Yeniden dene</button>
+      </li>
+
+      <li class="step" id="step-tune" data-state="idle">
+        <div class="step-head">
+          <h2>Otomatik ayar</h2>
+          <span class="step-status" aria-live="polite"></span>
+        </div>
+        <div class="step-body"></div>
+        <label class="manual" id="manual-ai" hidden>
+          <input type="checkbox" role="switch" class="sw" id="aiEnabled">
+          <span>Kelime kartında AI açıklamasını yine de aç</span>
+        </label>
+      </li>
+    </ol>
+
+    <section class="extra" aria-labelledby="h-cache">
+      <h2 id="h-cache">Önbellek</h2>
+      <p><span id="cache-count">0</span> kelimenin sonucu bu bilgisayarda saklı; aynı kelime için ağa ya da modele ikinci kez gidilmez.</p>
+      <button type="button" id="clear-cache" class="btn">Önbelleği temizle</button>
+    </section>
+
+    <section class="extra" aria-labelledby="h-remove">
+      <h2 id="h-remove">Modeli kaldırmak</h2>
+      <p>Model ve dil paketleri Altyazı Koçu'na değil Chrome'a aittir; eklenti onları silemez. Chrome, disk alanı azaldığında ya da model uzun süre kullanılmadığında modeli kendisi kaldırabilir. Kurulu modelin sürümünü ve boyutunu adres çubuğuna <code>chrome://on-device-internals</code> yazarak görebilirsin.</p>
+      <p>Eklentinin modeli kullanmasını durdurmak için eklenti penceresindeki “Kelime kartında AI açıklaması” anahtarını kapatman ve çeviri motorunu Google'a alman yeterli.</p>
+    </section>
+  </main>
+
+  <script src="setup.js"></script>
+</body>
+</html>

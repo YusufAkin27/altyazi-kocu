@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kelime Defteri | Altyazı Koçu</title>
+  <link rel="stylesheet" href="vocab.css">
+</head>
+<body>
+  <div id="notebook" class="page">
+    <header class="top">
+      <div class="top-title">
+        <h1>Kelime Defteri</h1>
+        <p>Film ve dizilerde işaretlediğin kelimeler, geçtikleri cümleyle birlikte.</p>
+      </div>
+      <div class="top-actions">
+        <button type="button" id="study-btn" class="btn btn-primary">Çalışmaya başla</button>
+        <div class="data-actions">
+          <button type="button" id="export-csv" class="btn-quiet">CSV indir</button>
+          <button type="button" id="export-json" class="btn-quiet">JSON indir</button>
+          <button type="button" id="import-btn" class="btn-quiet">JSON içe aktar</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="Arama ve filtreler">
+      <div class="tabs" role="radiogroup" aria-label="Durum">
+        <label class="tab"><input type="radio" name="status" value="unknown" checked><span>Bilmediklerim <b id="n-unknown">0</b></span></label>
+        <label class="tab"><input type="radio" name="status" value="known"><span>Bildiklerim <b id="n-known">0</b></span></label>
+        <label class="tab"><input type="radio" name="status" value="all"><span>Tümü <b id="n-all">0</b></span></label>
+      </div>
+      <div class="filters">
+        <input type="search" id="search" class="field field-search" placeholder="Kelime, çeviri, cümle ya da başlıkta ara" aria-label="Kelimelerde ara" autocomplete="off" spellcheck="false">
+        <select id="title-filter" class="field" aria-label="Dizi ya da filme göre filtrele">
+          <option value="">Tüm dizi ve filmler</option>
+        </select>
+        <select id="sort" class="field" aria-label="Sıralama">
+          <option value="newest">En yeni</option>
+          <option value="oldest">En eski</option>
+          <option value="alpha">Alfabetik</option>
+          <option value="count">En çok karşılaşılan</option>
+        </select>
+      </div>
+    </section>
+
+    <p id="result-info" class="result-info" aria-live="polite" hidden></p>
+
+    <ol id="list" class="list"></ol>
+    <button type="button" id="more" class="more" hidden>Daha fazla göster</button>
+
+    <section id="no-match" class="blank" hidden>
+      <h2 id="no-match-title">Eşleşen kelime yok</h2>
+      <p id="no-match-text">Arama ya da filtreler bütün kelimeleri eledi.</p>
+      <button type="button" id="clear-filters" class="btn">Bütün kelimeleri göster</button>
+    </section>
+
+    <section id="empty" class="blank blank-empty" hidden>
+      <h2>Defter henüz boş</h2>
+      <p>Kelimeler izlerken kaydedilir, burada tekrar edilir.</p>
+      <ol class="steps">
+        <li>Netflix'te ya da altyazılı video oynatan başka bir sitede bir bölüm aç ve altyazıyı etkinleştir.</li>
+        <li>Altyazıda bilmediğin kelimeye tıkla. Video durur, kelimenin çevirisi küçük bir kartta açılır.</li>
+        <li>Kartta <strong>Bilmiyorum</strong>'a ya da Enter'a bas. Kelime, cümlesi ve sahnesiyle birlikte buraya gelir. Zaten bildiğin kelimeleri <strong>Biliyorum</strong> ile işaretlersen altyazıda sade görünürler.</li>
+      </ol>
+      <p class="blank-note">Daha önce dışa aktardığın bir defterin varsa yukarıdaki “JSON içe aktar” ile geri yükleyebilirsin.</p>
+    </section>
+  </div>
+
+  <section id="study" class="study" aria-label="Çalışma modu" hidden>
+    <div class="study-bar"><div id="study-bar-fill"></div></div>
+    <header class="study-top">
+      <p id="study-progress" aria-live="polite"></p>
+      <button type="button" id="study-exit" class="btn-quiet">Çalışmayı bitir <kbd>Esc</kbd></button>
+    </header>
+
+    <div id="study-stage" class="study-stage">
+      <button type="button" id="study-card" class="card" aria-expanded="false">
+        <span id="study-word" class="card-word"></span>
+        <span id="study-hint" class="card-hint">Çeviriyi görmek için tıkla ya da <kbd>Space</kbd></span>
+        <span id="study-back" class="card-back" hidden>
+          <span id="study-translation" class="card-translation"></span>
+          <span id="study-alts" class="card-alts"></span>
+          <span id="study-sentence" class="card-sentence"></span>
+          <span id="study-sentence-tr" class="card-sentence-tr"></span>
+          <span id="study-examples" class="card-examples"></span>
+          <span id="study-note" class="card-note"></span>
+        </span>
+      </button>
+      <div class="study-actions">
+        <button type="button" id="study-again" class="btn btn-big">Tekrar <span class="keys"><kbd>1</kbd><kbd>←</kbd></span></button>
+        <button type="button" id="study-know" class="btn btn-big btn-primary">Biliyorum <span class="keys"><kbd>2</kbd><kbd>→</kbd></span></button>
+      </div>
+    </div>
+
+    <div id="study-done" class="study-done" hidden>
+      <h2 id="study-done-title"></h2>
+      <p id="study-done-text"></p>
+      <div class="study-actions">
+        <button type="button" id="study-retry" class="btn btn-big">Tekrar dediklerini çalış</button>
+        <button type="button" id="study-close" class="btn btn-big btn-primary">Deftere dön</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+  <script src="vocab.js"></script>
+</body>
+</html>
