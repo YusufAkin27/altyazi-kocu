@@ -26,7 +26,7 @@
   const SCORE_WRONG = 10;
   const GAME_POINTS = {
     cards: 6, match: 8, choice: 10, cloze: 12, listen: 14, typing: 15,
-    memory: 8, speed: 6, scramble: 12, guess: 12, sentence: 12, listenChoice: 10
+    memory: 8, speed: 6, scramble: 12, guess: 12, sentence: 12, scene: 12, listenChoice: 10
   };
   const SCORE_BANDS = [[0, 24], [25, 49], [50, 74], [75, 99]];
   const GOALS = [10, 20, 40];
@@ -141,25 +141,30 @@
 
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  // Cümleyi kelimenin geçtiği yerlerden böler: [{text}, {text, gap:true}, …]. Kelime cümlede
-  // yoksa ya da cümle yalnızca o kelimeden oluşuyorsa null (boşluk doldurmaya uygun değil).
-  function clozeParts(sentence, word) {
+  // Unicode sınır desenlerini her kelime için yeniden derlemek büyük defterlerde
+  // pahalı. Komşu kod noktalarını sabit desenlerle denetle (UTF-16'da 1–2 birim).
+  function* wholeMatches(s, re) {
+    for (const m of s.matchAll(re)) {
+      const end = m.index + m[0].length;
+      if (/[\p{L}\p{N}]$/u.test(s.slice(Math.max(0, m.index - 2), m.index))) continue;
+      if (/^[\p{L}\p{N}]/u.test(s.slice(end, end + 2))) continue;
+      yield m;
+    }
+  }
+
+  // Cümleyi kelimenin geçtiği yerlerden böler: [{text}, {text, gap:true}, …].
+  // Sınır bulunmazsa eski boşluk doldurma oyunu kısmi eşleşmeye de izin verir.
+  function clozeParts(sentence, word, strict = false) {
     const s = str(sentence);
     const w = str(word).trim();
     if (!s.trim() || !w) return null;
-    const core = escapeRe(w);
-    let re;
-    try {
-      re = new RegExp(`(?<![\\p{L}\\p{N}])${core}(?![\\p{L}\\p{N}])`, "giu");
-      if (!re.test(s)) re = new RegExp(core, "giu");
-      re.lastIndex = 0;
-    } catch {
-      return null;
-    }
+    const re = new RegExp(escapeRe(w), "giu");
+    const matches = [...wholeMatches(s, re)];
+    if (!strict && !matches.length) matches.push(...s.matchAll(re));
     const parts = [];
     let last = 0;
     let hit = false;
-    for (const m of s.matchAll(re)) {
+    for (const m of matches) {
       if (!m[0]) continue;
       if (m.index > last) parts.push({ text: s.slice(last, m.index) });
       parts.push({ text: m[0], gap: true });
@@ -170,6 +175,57 @@
     if (last < s.length) parts.push({ text: s.slice(last) });
     const rest = parts.filter((p) => !p.gap).map((p) => p.text).join("");
     return /[\p{L}\p{N}]/u.test(rest) ? parts : null;
+  }
+
+  // Replik avı için aynı dildeki kayıtları bir kez dizinle. Her seçenekte tek bir
+  // boşluk kalır. Cümlenin bir parçasını (ör. "car" / "carpet") cevap olarak alma.
+  function sceneDeck(candidates, fallbackLang, rng = Math.random) {
+    const groups = new Map();
+    const byId = new Map();
+    for (const w of shuffle(candidates, rng)) {
+      const sentence = str(w.sentence).trim().replace(/\s+/g, " ");
+      if (!sentence || sentence.length > 220) continue;
+      const parts = clozeParts(sentence, w.word, true);
+      if (!parts || parts.filter((p) => p.gap).length !== 1) continue;
+      const text = parts.map((p) => p.gap ? "____" : p.text).join("");
+      const lang = primaryLang(w.sourceLang || fallbackLang);
+      if (!groups.has(lang)) groups.set(lang, []);
+      const group = groups.get(lang);
+      const key = lower(text, lang).replace(/[^\p{L}\p{N}_]+/gu, " ").trim();
+      const row = { w, sentence, text, key, group, index: group.length };
+      group.push(row);
+      byId.set(w.id, row);
+    }
+
+    // Tek kalıptan oluşan bir dil grubu için her satırı birbiriyle karşılaştırma.
+    for (const group of groups.values()) {
+      if (group.every((row) => row.key === group[0].key)) {
+        for (const row of group) byId.delete(row.w.id);
+      }
+    }
+    const available = new Map();
+    function choices(w, count = 3) {
+      const target = byId.get(w.id);
+      if (!target) return [];
+      const picked = [target];
+      const re = new RegExp(escapeRe(w.word.trim()), "giu");
+      // Karıştırılmış dizide hedefin komşularından başla, her soruda aynı iki
+      // çeldiriciyi kullanma.
+      for (let i = 1; i < target.group.length && picked.length < count; i++) {
+        const row = target.group[(target.index + i) % target.group.length];
+        if (picked.some((p) => p.key === row.key)) continue;
+        if (!wholeMatches(row.sentence, re).next().done || picked.some((p) => clash(p.w, row.w))) continue;
+        picked.push(row);
+      }
+      return picked.map(({ w: item, text }) => ({ text, correct: w.id === item.id, sentence: item.sentence }));
+    }
+    return {
+      usable(w) {
+        if (!available.has(w.id)) available.set(w.id, choices(w, 2).length >= 2);
+        return available.get(w.id);
+      },
+      options: (w) => shuffle(choices(w), rng)
+    };
   }
 
   /* ---------- tohumlu rastgele ---------- */
@@ -248,8 +304,14 @@
   // Oyunlara yalnızca bilmediklerim ve çevirisi olanlar girer.
   const eligible = (w) => Boolean(w) && !w.learned && translationKey(w) !== "" && normalizeId(str(w.word)) !== "";
 
-  function studyPool(words, { source = "", dueOnly = false, now = Date.now() } = {}) {
-    return words.filter((w) => eligible(w) && (!source || str(w.title) === source) && (!dueOnly || isDue(w, now)));
+  function studyPool(words, { source = "", dueOnly = false, focus = "all", now = Date.now() } = {}) {
+    const oldest = focus === "recent" ? shiftDay(dayKey(now), -6) : "";
+    const matches = (w) => {
+      if (focus === "mistakes") return posInt(w.wrong) > 0;
+      if (focus === "recent") return posInt(w.createdAt) > 0 && w.createdAt <= now && dayKey(w.createdAt) >= oldest;
+      return true;
+    };
+    return words.filter((w) => eligible(w) && matches(w) && (!source || str(w.title) === source) && (!dueOnly || isDue(w, now)));
   }
 
   function shuffle(list, rng = Math.random) {
@@ -271,6 +333,12 @@
       || (a.due ? 0 : a.at - b.at)
       || a.r - b.r);
     return rows.slice(0, Math.max(0, count)).map((x) => x.w);
+  }
+
+  // Defterdeki tek kelime bağlantısı, kayıt artık yoksa başka kelimeye düşmemeli.
+  function shortcutWords(pool, id, now = Date.now(), rng = Math.random) {
+    if (id !== null) return pool.filter((w) => w.id === id);
+    return shuffle(pickRound(pool, 5, now, rng), rng);
   }
 
   // Bir kelimenin "doğru sayılabilecek" anlamları: çeviri + alternatifler.
@@ -300,10 +368,26 @@
 
   // Sırayı koruyarak birbiriyle çakışmayan kelimeleri seçer (eşleştirme tahtası için).
   function pickDistinct(words, max = Infinity) {
+    // Önceki her adayla yeniden karşılaştırmak yerine clash() kurallarını
+    // kümelerde tut. İki kaydın yalnızca alternatif anlamları örtüşebilir.
     const out = [];
+    const ids = new Set();
+    const forms = new Set();
+    const translations = new Set();
+    const meanings = new Set();
     for (const w of words) {
       if (out.length >= max) break;
-      if (translationKey(w) && !out.some((o) => clash(o, w))) out.push(w);
+      const main = translationKey(w);
+      if (!main || ids.has(w.id) || meanings.has(main)) continue;
+      const form = answerKey(str(w.word));
+      if (forms.has(form)) continue;
+      const keys = meaningKeys(w);
+      if ([...keys].some((key) => translations.has(key))) continue;
+      ids.add(w.id);
+      forms.add(form);
+      translations.add(main);
+      for (const key of keys) meanings.add(key);
+      out.push(w);
     }
     return out;
   }
@@ -627,6 +711,15 @@
     return stats;
   }
 
+  function weeklyStats(raw, now = Date.now()) {
+    const stats = cleanStats(raw, now);
+    const today = dayKey(now);
+    return Array.from({ length: 7 }, (_, i) => {
+      const key = shiftDay(today, i - 6);
+      return { key, ...(stats[key] ?? { seen: 0, correct: 0 }) };
+    });
+  }
+
   function todayStat(raw, now = Date.now()) {
     const cur = cleanStats(raw, now)[dayKey(now)] ?? { seen: 0, correct: 0 };
     return { ...cur, rate: cur.seen ? Math.round((cur.correct / cur.seen) * 100) : null };
@@ -678,16 +771,16 @@
     SCORE_MAX, SCORE_DAY_CAP, SCORE_WRONG, GAME_POINTS, SCORE_BANDS, GOALS, DEFAULT_GOAL,
     SCRAMBLE_MAX_WRONG, SCRAMBLE_MIN_LETTERS, SCRAMBLE_MAX_LETTERS, GUESS_MAX_WRONG, GUESS_MIN_LETTERS,
     SENTENCE_MIN_WORDS, SENTENCE_MAX_WORDS, MEMORY_MAX_OPENS, SPEED_SECONDS,
-    normalizeId, lower, answerKey, stripMarks, compareTyped, chars, diffLetters, hintMask, hintLimit, clozeParts,
+    normalizeId, lower, answerKey, stripMarks, compareTyped, chars, diffLetters, hintMask, hintLimit, clozeParts, sceneDeck,
     rngFrom,
     boxOf, dueOf, isDue, boxCounts, intervalLabel,
     scoreOf, pointsFor, dayGain, isCapped, scoreBand, scoreCounts, nearMastery, mixBand,
-    translationKey, eligible, studyPool, shuffle, pickRound, meaningKeys, clash, pickDistinct, makeChoices,
+    translationKey, eligible, studyPool, shuffle, pickRound, shortcutWords, meaningKeys, clash, pickDistinct, makeChoices,
     boardSizes, planMixed,
     isLetter, letterSlots, wordLetters, letterMatch, scrambleUsable, scrambleLetters, scramblePick,
     alphabetFor, guessUsable, keyboardLetters, guessHits,
     sentenceTokens, sentenceUsable, shuffleTokens, checkSentence, tokenHasWord,
     memoryCards, memoryNew, memoryTurn, speedCard, speedDeck,
-    dayKey, shiftDay, cleanStats, addStat, todayStat, streak, goalOf, goalProgress, goalStreak, fmtClock
+    dayKey, shiftDay, cleanStats, addStat, weeklyStats, todayStat, streak, goalOf, goalProgress, goalStreak, fmtClock
   };
 });

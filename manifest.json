@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Altyazı Koçu",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Dizi ve film izlerken çift altyazı, cümle cümle gezinme ve tıkla-öğren kelime defteriyle dil öğrenmeni kolaylaştırır.",
   "minimum_chrome_version": "111",
   "permissions": ["storage", "activeTab", "offscreen", "tts", "alarms"],

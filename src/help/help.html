@@ -71,7 +71,7 @@
                 <li class="step">
                   <div class="step-text">
                     <h3>Sonra burada tekrar et</h3>
-                    <p>Kelimeler geçtikleri cümle, dizi ya da film adı ve sahnenin zamanıyla <a href="../vocab/vocab.html">Kelime Defteri</a>'nde toplanır. <a href="../study/study.html">Çalış</a> bölümünde altı kısa oyunla tekrar edersin (<a href="#calis">ayrıntı</a>); defteri CSV (Anki'ye uygun) ya da JSON olarak indirebilirsin.</p>
+                    <p>Kelimeler geçtikleri cümle, dizi ya da film adı ve sahnenin zamanıyla <a href="../vocab/vocab.html">Kelime Defteri</a>'nde toplanır. <a href="../study/study.html">Çalış</a> bölümünde 13 oyunla tekrar edersin (<a href="#calis">ayrıntı</a>); defteri CSV (Anki'ye uygun) ya da JSON olarak indirebilirsin.</p>
                   </div>
                   <div class="step-scene"><div data-demo="games"></div></div>
                 </li>
@@ -127,6 +127,8 @@
 
             <section class="section" id="calis" aria-labelledby="h-calis">
                 <h2 id="h-calis">Çalış ve oyunlar</h2>
+                <p>Kelime Defteri’nde <strong>Kelime ekle</strong> ile kendi kelimeni, çevirisini ve istersen bir örnek cümleyi kaydet. Çeviriyi sonradan değiştirebilirsin. Satırdaki <strong>Çalış</strong> bağlantısı yalnızca o kelimeyi sorar.</p>
+                <p>Eklenti penceresindeki <strong>Mini tur</strong> en fazla beş kelime seçer. Çalış sayfasında son yedi günün doğru cevaplarını görebilir, yanlış yaptığın veya son yedi günde eklediğin kelimeleri çalışabilirsin.</p>
                 <p class="section-lead"><a href="../study/study.html">Çalış</a> bölümü, bilmediklerim listendeki çevirisi kayıtlı kelimeleri kısa turlarla (5, 10 ya da 20 kelime) sorar. Tek bir oyun seçebilir ya da “Karışık tur”u başlatabilirsin: karışık tur her kelimeye puanına uygun oyunu getirir (yeni kelimeye tanıma, ilerlemiş kelimeye yazma ve cümle oyunları).</p>
                 <h3 class="subhead">Öğrenme puanı</h3>
                 <p>Her kelimenin 0–100 arası bir puanı vardır. Oyunlarda doğru cevap puanı artırır (zor oyun daha çok puan verir), yanlış cevap 10 puan düşürür; ipucuyla bilinen kelime puan kazanmaz. Bir kelime bir günde en çok 40 puan kazanır (“bugünlük doldu”), yani bir kelimeyi öğrenmek en az üç ayrı gün sürer. Puanı 100’e ulaşan kelime kendiliğinden Bildiklerim’e geçer. Kelime Defteri’nde bir kelimeyi elle “biliyorum” yapamazsın; yanlış olduğunu düşündüğün kelimeyi Bildiklerim’den “Bilmediklerime geri al” ile geri alabilirsin (40 puandan devam eder).</p>
@@ -143,12 +145,13 @@
                     <tr><td data-label="Oyun">Harf karıştırma</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Karışık harfleri sırayla seçerek kelimeyi kur (harfe bas ya da klavyeden yaz). Üç yanlış harften sonra kelime yanlış sayılır.</td></tr>
                     <tr><td data-label="Oyun">Harf tahmini</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Çevirisi verilen kelimeyi harf harf tahmin et (ekrandaki ya da klavyedeki harfler). Altı yanlış tahmin hakkın var.</td></tr>
                     <tr><td data-label="Oyun">Boşluk doldurma</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç (<kbd>1</kbd>–<kbd>4</kbd>). Cümlesi olmayan kelimeler bu oyuna gelmez.</td></tr>
+                    <tr><td data-label="Oyun">Replik avı</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Kelimeyi kaydettiğin repliği seç (<kbd>1</kbd>–<kbd>3</kbd>). Cevaptan sonra tüm replikler açılır. Aynı dilde en az iki farklı ve uygun cümle gerekir. Kelime cümlede tek kez geçmelidir.</td></tr>
                     <tr><td data-label="Oyun">Cümle kurma</td><td data-label="Doğru cevap">+12 puan</td><td data-label="Nasıl oynanır">Kaydettiğin cümlenin karışık sözcüklerini sıraya diz: sözcüğe bas, sürükle ya da <kbd>1</kbd>–<kbd>9</kbd>; <kbd>Backspace</kbd> son sözcüğü geri alır, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> odaktaki sözcüğü kaydırır, <kbd>Enter</kbd> denetler. İlk denemede yanlışsa bir düzeltme hakkın olur (puansız). 4–12 sözcüklü cümleler gelir.</td></tr>
                     <tr><td data-label="Oyun">Dinleme (yaz)</td><td data-label="Doğru cevap">+14 puan</td><td data-label="Nasıl oynanır">Kelimeyi dinle ve yaz (<kbd>↑</kbd> yeniden, <kbd>↓</kbd> yavaş dinle).</td></tr>
                     <tr><td data-label="Oyun">Dinle ve seç</td><td data-label="Doğru cevap">+10 puan</td><td data-label="Nasıl oynanır">Kelimeyi dinle, dört seçenekten anlamını seç (<kbd>1</kbd>–<kbd>4</kbd>; <kbd>↑</kbd> yeniden, <kbd>↓</kbd> yavaş dinle).</td></tr>
                   </tbody>
                 </table>
-                <p>Oyunlar dört grupta durur: Tanıma, Hatırlama, Bağlam ve Dinleme. Hepsi fareyle ya da dokunarak da oynanır; <kbd>Esc</kbd> turu bitirir. Seçenekli oyunlar için çevirisi farklı en az 4 kelime gerekir; dinleme oyunları, tarayıcıda öğrendiğin dil için ses yüklü değilse kapalıdır. Ana ekrandaki “Günün hedefi” o gün verdiğin doğru cevapları sayar (10, 20 ya da 40).</p>
+                <p>Oyunlar dört grupta durur: Tanıma, Hatırlama, Bağlam ve Dinleme. Hepsi fareyle ya da dokunarak da oynanır; <kbd>Esc</kbd> turu bitirir. “Çoktan seçmeli”, “Boşluk doldurma” ve “Dinle ve seç” oyunları için çevirisi farklı en az dört kelime gerekir. Dinleme oyunları, tarayıcıda öğrendiğin dil için ses yüklü değilse kapalıdır. Ana ekrandaki “Günlük hedef” o gün verdiğin doğru cevapları sayar (10, 20 ya da 40).</p>
                 <h3 class="subhead">Aralıklı tekrar</h3>
                 <p>Puandan ayrı olarak her kelime 0–5 arası bir kutudadır; kutu kelimenin ne zaman yeniden sorulacağını belirler. Doğru bildiğin kelime bir üst kutuya geçer ve daha geç sorulur (1, 2, 4, 8, 16 gün sonra); yanlışta ilk kutuya döner ve aynı gün yeniden gelir. Turlara önce tekrar zamanı gelen ve en düşük kutudaki kelimeler alınır.</p>
               </section>
@@ -190,10 +193,10 @@
 
             <section class="section" id="gizlilik" aria-labelledby="h-gizlilik">
               <h2 id="h-gizlilik">Gizlilik</h2>
-              <p class="section-lead">Hesap, analiz ya da izleme yoktur. Hangi veri nereye gider:</p>
+              <p class="section-lead">Çeviri ve hesap eşitlemesi farklı veriler kullanır.</p>
               <dl class="defs">
                 <div><dt>Google Translate'e gider</dt><dd>Çevrilen altyazı cümleleri ve baktığın kelimeler. Bunun için Google Translate'in resmi olmayan, anahtarsız genel ucu (<code>translate.googleapis.com</code>) kullanılır; hizmet garantisi yoktur, yavaşlayabilir ya da kapanabilir.</dd></div>
-                <div><dt>Bu tarayıcıda kalır</dt><dd>Ayarların, kelime defterin ve önbellek yalnızca Chrome'un bu profildeki yerel deposunda saklanır. Yedek almak için defteri JSON olarak indir.</dd></div>
+                <div><dt>Bu tarayıcıda kalır</dt><dd>Çeviri önbelleği bu cihazda kalır. Hesabınla giriş yaptıysan defterin, çalışma istatistiklerin ve bazı ayarların Supabase ile eşitlenir.</dd></div>
                 <div><dt>Cihaz içi AI açıksa</dt><dd>Dil paketi hazırken cümleler bilgisayarında çevrilir ve kelime açıklamaları bilgisayarında üretilir. Yine de şu durumlarda Google'a istek gider: altyazının dili henüz algılanmamışken, cihaz içi çeviri geciktiğinde ya da hata verdiğinde ve kelime kartındaki sözlük sorgularında. AI'nin ürettiği açıklama ve örnekler de aynı çeviri hattıyla çevrilir.</dd></div>
                 <div><dt>İzin</dt><dd>Eklenti, altyazıyı bulabilmek için tüm sitelerde çalışma izni ister. Altyazılı video bulunmayan sayfalarda hiçbir şey yapmaz.</dd></div>
               </dl>
@@ -201,13 +204,13 @@
 
             <section class="section" id="hesap" aria-labelledby="h-hesap">
               <h2 id="h-hesap">Hesap ve eşitleme</h2>
-              <p class="section-lead">İsteğe bağlıdır. Sunucu bağlanmadıysa hesap yoktur ve hiçbir veri bir hesaba gönderilmez; durumu <a href="../account/account.html">Hesap</a> sayfasında görürsün.</p>
+              <p class="section-lead">Bu sürümde kelime kaydetmek ve oyun oynamak için giriş yapman gerekir. Eşitleme durumunu <a href="../account/account.html">Hesap</a> sayfasında görürsün.</p>
               <dl class="defs">
                 <div><dt>Ne eşitlenir</dt><dd>Kelime defterin (puanlar ve tekrar bilgileriyle), çalışma istatistiklerin ve cihaza özel olmayan ayarların. Tema, altyazı konumu, AI ve site kapatma tercihleri bu cihazda kalır.</dd></div>
                 <div><dt>Nasıl çalışır</dt><dd>Her değişiklik önce bu tarayıcıya yazılır, birkaç saniye sonra hesabına gönderilir. İnternet yokken çalışmaya devam edersin; bağlantı gelince bekleyenler gönderilir. Aynı kelime iki cihazda değiştiyse en son değiştirilen kazanır.</dd></div>
                 <div><dt>Giriş yapılmadıysa</dt><dd>Sunucu bağlıyken giriş yapmadan kelime kaydedilemez; altyazı ve çeviri çalışmaya devam eder.</dd></div>
                 <div><dt>Çıkış ve silme</dt><dd>Çıkış yaparken bu cihazdaki kelimeleri tutmayı ya da silmeyi seçersin. Hesabı silmek sunucudaki tüm verini kalıcı olarak siler.</dd></div>
-                <div><dt>Gizlilik</dt><dd>Veriler, eklentiye bağlanan Supabase projesinde yalnızca senin hesabına ait satırlarda tutulur. Şifren hiçbir yere kaydedilmez.</dd></div>
+                <div><dt>Gizlilik</dt><dd>Veriler, eklentiye bağlanan Supabase projesinde yalnızca senin hesabına ait satırlarda tutulur. Eklenti parolanı yerel depoda tutmaz.</dd></div>
               </dl>
             </section>
           </div>

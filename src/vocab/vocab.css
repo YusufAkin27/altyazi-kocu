@@ -179,3 +179,19 @@ a.entry-source:hover { color: var(--accent-text); }
   .entry-word { font-size: 21px; }
   .tabs { gap: var(--s4); }
 }
+
+.edit-translation {
+  display: block;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  padding: 4px 0;
+  font-size: var(--fs-xs);
+}
+.edit-translation:hover { text-decoration: underline; }
+.entry-translation[hidden] ~ .edit-translation { color: var(--accent-text); font-weight: 600; }
+.word-dialog label { display: grid; gap: var(--s1); font-weight: 600; font-size: var(--fs-sm); margin-top: var(--s4); }
+.word-dialog .field { width: 100%; font-weight: 400; }
+.word-dialog textarea { resize: vertical; }
+.word-dialog [readonly] { color: var(--text-muted); background: var(--bg-subtle); }
+#editor-error { color: var(--danger); }

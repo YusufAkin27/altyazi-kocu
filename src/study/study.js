@@ -15,18 +15,18 @@
   const GROUPS = [
     { id: "recognize", title: "Tanıma", desc: "Kelimeyi görünce anlamını tanı.", games: ["cards", "choice", "match", "memory", "speed"] },
     { id: "recall", title: "Hatırlama", desc: "Anlamından yola çıkıp kelimeyi kendin kur.", games: ["typing", "scramble", "guess"] },
-    { id: "context", title: "Bağlam", desc: "Kelimeyi, kaydettiğin cümlenin içinde kullan.", games: ["cloze", "sentence"] },
+    { id: "context", title: "Bağlam", desc: "Kelimeyi, kaydettiğin cümlenin içinde kullan.", games: ["scene", "cloze", "sentence"] },
     { id: "listen", title: "Dinleme", desc: "Kelimeyi sesinden tanı.", games: ["listen", "listenChoice"] }
   ];
   const ORDER = GROUPS.flatMap((g) => g.games);
   // Karışık turda tek kelimelik oyunlar ve turu açabilecek tahta oyunları.
-  const ROTATION = ["choice", "typing", "cloze", "cards", "scramble", "sentence", "listenChoice", "guess", "listen"];
+  const ROTATION = ["choice", "typing", "scene", "cloze", "cards", "scramble", "sentence", "listenChoice", "guess", "listen"];
   const BOARDS = ["match", "memory", "speed"];
   // Karışık turda puan bandı için: dinleyip seçmek tanıma, dinleyip yazmak hatırlamadır.
   const MIX_SKILL = {
     cards: "recognize", choice: "recognize", listenChoice: "recognize",
     typing: "recall", scramble: "recall", guess: "recall", listen: "recall",
-    cloze: "context", sentence: "context"
+    scene: "context", cloze: "context", sentence: "context"
   };
   const SIZES = [5, 10, 20];
   const RING_LEN = 2 * Math.PI * 27;
@@ -35,6 +35,7 @@
   let stats = {};
   let source = new URLSearchParams(location.search).get("title") ?? "";
   let dueOnly = false;
+  let focus = "all";
   let titleSig = "";
   const cards = new Map(); // oyun kimliği → { btn, meta }
 
@@ -43,12 +44,19 @@
   const learnLang = () => str(AK.settings?.learnLang) || "en";
   const narrow = () => globalThis.matchMedia?.("(max-width: 560px)").matches === true;
   const unknownIn = () => words.filter((w) => !w.learned && (!source || str(w.title) === source));
-  const pool = () => core.studyPool(words, { source, dueOnly, now: Date.now() });
+  const pool = () => core.studyPool(words, { source, dueOnly, focus, now: Date.now() });
 
   // Çeldirici adayları: çevirisi olan bütün kelimeler (bildiklerim dahil).
+  let cachedContext;
   function context() {
+    if (cachedContext?.words === words && cachedContext.value.learnLang === learnLang()) return cachedContext.value;
     const candidates = words.filter((w) => core.translationKey(w) && core.normalizeId(str(w.word)));
-    return { candidates, distinct: core.pickDistinct(candidates, 4).length, learnLang: learnLang() };
+    const value = {
+      candidates, distinct: core.pickDistinct(candidates, 4).length,
+      scenes: core.sceneDeck(candidates, learnLang()), learnLang: learnLang()
+    };
+    cachedContext = { words, value };
+    return value;
   }
 
   // Bir oyun şu anki havuzla oynanabilir mi? { ok, usable } ya da { ok:false, reason }.
@@ -193,10 +201,27 @@
     return li;
   }
 
+  function buildSkillFilters() {
+    const bar = $("skills");
+    for (const group of [{ id: "all", title: "Tümü" }, ...GROUPS]) {
+      const btn = el("button", "skill-btn", group.title);
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(group.id === "all"));
+      btn.addEventListener("click", () => {
+        for (const b of bar.children) b.setAttribute("aria-pressed", String(b === btn));
+        for (const section of $("games").children) {
+          section.hidden = group.id !== "all" && section.dataset.skill !== group.id;
+        }
+      });
+      bar.append(btn);
+    }
+  }
+
   function buildGameCards() {
     const host = $("games");
     for (const group of GROUPS) {
       const sec = el("section", "game-group");
+      sec.dataset.skill = group.id;
       const h = el("h3", "game-group-title", group.title);
       h.id = `h-group-${group.id}`;
       sec.setAttribute("aria-labelledby", h.id);
@@ -259,7 +284,30 @@
     $("near-empty").hidden = near.length > 0;
   }
 
+  const weekday = new Intl.DateTimeFormat("tr-TR", { weekday: "short" });
+  const dayLabel = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long" });
+
+  function renderWeek(now) {
+    const days = core.weeklyStats(stats, now);
+    const max = Math.max(1, ...days.map((d) => d.correct));
+    const total = days.reduce((sum, d) => sum + d.correct, 0);
+    $("week-total").textContent = total + " doğru";
+    $("week-days").replaceChildren(...days.map(({ key, seen, correct }, i) => {
+      const date = new Date(key + "T12:00:00");
+      const day = el("li");
+      day.title = dayLabel.format(date) + " · " + correct + " doğru, " + (seen - correct) + " yanlış";
+      day.setAttribute("aria-label", day.title);
+      if (i === 6) day.setAttribute("aria-current", "date");
+      const bar = el("span", "week-bar");
+      bar.style.height = (correct ? Math.max(4, Math.round(40 * correct / max)) : 2) + "px";
+      if (!correct) bar.classList.add("is-empty");
+      day.append(el("strong", "", String(correct)), bar, el("span", "", weekday.format(date)));
+      return day;
+    }));
+  }
+
   function renderGoal(now) {
+    renderWeek(now);
     const g = core.goalProgress(stats, dailyGoal(), now);
     const streak = core.goalStreak(stats, dailyGoal(), now);
     AK.motion.count($("goal-done"), g.done);
@@ -275,9 +323,8 @@
     if (g.met && !wasMet && box.dataset.drawn) AK.motion.play(box, "ak-celebrate");
     box.dataset.drawn = "1";
     $("goal-line").textContent = g.met
-      ? `Bugünkü ${g.goal} doğru cevap hedefi tamam (${g.done} doğru).`
-      : g.done === 0 ? `Bugün ${g.goal} doğru cevap hedefle.`
-        : `${g.done} doğru cevap verdin; hedefe ${g.left} kaldı.`;
+      ? "Bugünkü hedefini tamamladın!"
+      : `Hedefe ${g.left} doğru cevap kaldı.`;
     $("n-streak").textContent = String(streak);
     $("goal-streak").title = "Art arda günlük hedefi tutturduğun gün sayısı";
     for (const b of $("goal-size").children) b.setAttribute("aria-pressed", String(Number(b.dataset.value) === g.goal));
@@ -285,16 +332,19 @@
 
   function renderHome() {
     renderSources();
+    const now = Date.now();
+    renderGoal(now);
     const allUnknown = words.filter((w) => !w.learned);
     const anyEligible = allUnknown.some(core.eligible);
     $("home-ready").hidden = !anyEligible;
+    $("home-lead").hidden = !anyEligible;
     $("home-empty").hidden = anyEligible;
     if (!anyEligible) {
       const [title, text, link, href] = words.length === 0
-        ? ["Çalışılacak kelime yok", "Bir video izlerken altyazıdaki kelimelere tıklayıp bilmediklerine ekle; burada oyunlarla çalışırsın.", "Nasıl kelime eklenir?", "../help/help.html"]
+        ? ["Çalışılacak kelime yok", "Defterine bir kelime ekle veya video izlerken altyazıdaki kelimelere tıkla.", "Kelime Defteri’ni aç", "../vocab/vocab.html"]
         : allUnknown.length === 0
           ? ["Bilmediğin kelime kalmadı", "Listendeki bütün kelimeleri biliyorsun. İzlerken karşına çıkan yeni kelimeleri ekledikçe burada görünür.", "Kelime Defteri’ni aç", "../vocab/vocab.html"]
-          : ["Oyunlar için çevirili kelime gerek", `Bilmediklerim listendeki ${allUnknown.length} kelimenin çevirisi kayıtlı değil; oyunlar çeviriyle çalışır. Altyazıda kelimeye tıkladığında çevirisi de kaydedilir.`, "Kelime Defteri’ni aç", "../vocab/vocab.html"];
+          : ["Oyunlar için çevirili kelime gerek", `Bilmediklerim listendeki ${allUnknown.length} kelimenin çevirisi kayıtlı değil; oyunlar çeviriyle çalışır. Defterde “Çeviri ekle” ile eksikleri tamamlayabilirsin.`, "Kelime Defteri’ni aç", "../vocab/vocab.html"];
       $("home-empty-title").textContent = title;
       $("home-empty-text").textContent = text;
       $("home-empty-link").textContent = link;
@@ -302,13 +352,11 @@
       return;
     }
 
-    const now = Date.now();
     const unknown = unknownIn();
     const inSource = core.studyPool(words, { source, now });
-    const list = dueOnly ? inSource.filter((w) => core.isDue(w, now)) : inSource;
+    const list = core.studyPool(inSource, { dueOnly, focus, now });
     const ctx = context();
 
-    renderGoal(now);
     // Sayılar değişince kısa sayaçla gider (ilk çizimde anında yazılır).
     AK.motion.count($("n-due"), inSource.filter((w) => core.isDue(w, now)).length);
     AK.motion.count($("n-unknown"), unknown.length);
@@ -319,17 +367,16 @@
     $("due-only").checked = dueOnly;
     for (const b of $("round-size").children) b.setAttribute("aria-pressed", String(Number(b.dataset.value) === roundSize()));
 
+    $("focus").value = focus;
+    $("reset-pool").hidden = !source && !dueOnly && focus === "all";
     const note = $("pool-note");
     note.hidden = list.length > 0;
-    if (!list.length) {
-      note.textContent = dueOnly
-        ? "Şu an tekrar zamanı gelen kelime yok. Yine de çalışmak istersen “Yalnızca zamanı gelenler”i kapat; kelimeler zamanından önce de sorulabilir."
-        : "Bu kaynakta çalışılacak kelime yok.";
-    }
+    note.textContent = "Bu filtrelere uyan kelime yok. Başka bir grup seç ya da filtreleri temizle.";
 
     const n = Math.min(roundSize(), list.length);
-    const mixedText = "Her kelimeye puanına uygun oyun gelir: yeni kelimeye tanıma, ilerlemiş kelimeye yazma ve cümle oyunları. Önce zamanı gelen kelimeler sorulur.";
-    $("mixed-desc").textContent = list.length ? `${mixedText} Bu tur: ${n} kelime.` : mixedText;
+    $("mixed-desc").textContent = n
+      ? `${list.length} kelimeden ${n} tanesiyle çalış. Önce zamanı gelenler sorulur.`
+      : "Bu tur için uygun kelime yok.";
     $("start-mixed").disabled = list.length === 0;
 
     for (const id of ORDER) {
@@ -352,6 +399,20 @@
   /* ---------- bağlama ---------- */
 
   function bind() {
+    $("focus").addEventListener("change", () => {
+      focus = $("focus").value;
+      renderHome();
+    });
+    $("reset-pool").addEventListener("click", () => {
+      $("source").value = source = "";
+      focus = "all";
+      dueOnly = false;
+      renderHome();
+      $("source").focus();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !round.active) renderHome();
+    });
     $("source").addEventListener("change", () => {
       source = $("source").value;
       renderHome();
@@ -380,7 +441,19 @@
     });
   }
 
+  // Defter ve popup kısayolları yalnızca bir kez çalışır. Yenilemek turu başlatmaz.
+  function runShortcut() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (!params.has("word") && !params.has("quick")) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    const chosen = core.shortcutWords(pool(), params.get("word"));
+    if (!chosen.length) return toast("Bu seçimde çalışılabilir kelime kalmadı.");
+    const ctx = context();
+    launch("mixed", mixedSteps(chosen, ctx, false), ctx);
+  }
+
   async function init() {
+    buildSkillFilters();
     buildGameCards();
     bind();
     try {
@@ -392,6 +465,7 @@
       fail(new Error("Kelimeler okunamadı. Sayfayı yenileyip yeniden dene."));
     }
     renderHome();
+    runShortcut();
     // Sesler eşzamansız yüklenir; dinleme kartlarının durumu sonradan belli olur.
     AK.speak.ready().then(() => {
       if (!round.active) renderHome();

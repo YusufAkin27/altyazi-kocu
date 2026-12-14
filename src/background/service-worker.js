@@ -1089,7 +1089,7 @@
   const SCORE_GAIN_DEFAULT = 8;
   const SCORE_GAIN = {
     cards: 6, match: 8, choice: 10, cloze: 12, listen: 14, typing: 15,
-    memory: 8, speed: 6, scramble: 12, guess: 12, sentence: 12, listenChoice: 10
+    memory: 8, speed: 6, scramble: 12, guess: 12, sentence: 12, scene: 12, listenChoice: 10
   };
   const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -1162,7 +1162,7 @@
 
   const keepList = (old, fresh) => (Array.isArray(old) && old.length ? old : fresh);
 
-  function saveWord(rawEntry) {
+  function saveWord(rawEntry, createOnly = false) {
     const entry = sanitizeEntry(rawEntry);
     if (!entry) throw fail("Geçersiz kelime kaydı");
     return mutateWords((words) => {
@@ -1172,6 +1172,8 @@
         settleNewScore(entry, false);
         return { next: [...words, entry], result: { entry } };
       }
+      // Defterden eklerken mevcut kaydın cümlesini ve kaynağını ezme.
+      if (createOnly) throw fail("Bu kelime zaten defterinde. Mevcut kaydı düzenleyebilirsin.");
       const old = words[index];
       const merged = {
         ...entry,
@@ -1485,7 +1487,7 @@
     clearCache,
     speak,
     stopSpeak,
-    saveWord: (msg) => saveWord(msg.entry),
+    saveWord: (msg) => saveWord(msg.entry, msg.createOnly === true),
     removeWord: (msg) => removeWord(msg.id),
     updateWord: (msg) => updateWord(msg.id, msg.patch),
     reviewWord: (msg) => reviewWord(msg.id, msg.correct, msg.game, msg.hint),

@@ -8,6 +8,13 @@ Dizi ve film izlerken dil öğrenmek için bir Chrome eklentisi. Netflix'te ve a
 - Kaydettiğin kelimeleri **Çalış** bölümündeki kısa oyunlarla (kartlar, eşleştirme, çoktan seçmeli, yazma, boşluk doldurma, dinleme) ve aralıklı tekrarla öğrenmeni sağlar.
 - İstersen bilgisayarında çalışan (cihaz içi) AI ile kelime açıklaması ve çeviri yapar.
 
+## 1.1.0 ile gelenler
+
+- Eklenti penceresinde günlük hedefini ve bekleyen tekrarları gör. **Mini tur** en fazla beş kelimeyle başlar.
+- **Kelime Defteri → Kelime ekle** ile bir kelime veya ifade ve çevirisini yaz. İstersen kaynak adı ve örnek cümle ekle. Kayıtta ayarlardaki dil çifti kullanılır. **Çeviriyi düzenle** puanını ve kaynağı korur. Satırdaki **Çalış** bağlantısı tek kelimelik tur açar.
+- **Çalış** ekranındaki grafik bugün dahil son yedi takvim gününün doğru cevaplarını gösterir. Kaynak ile birlikte **Yanlış yaptıklarım** veya **Son 7 günde eklenenler** filtresini seçebilirsin. Bu filtreler tüm oyunların hedef kelimelerini değiştirir. Yanlış seçenekler defterin tamamından gelebilir.
+- **Bağlam → Replik avı** için aynı dilde en az iki uygun kayıt gerekir. Oyun en fazla 220 karakterlik, hedef kelimenin tam olarak bir kez geçtiği farklı repliklerden seçenekler oluşturur. Cevabını verdikten sonra cümlelerin tamamını görebilir ve uygun ses varsa doğru repliği dinleyebilirsin.
+
 ## Kurulum
 
 1. Bu klasörü bilgisayarında kalıcı bir yere koy (eklenti buradan çalışır; klasörü silersen eklenti de gider).
@@ -16,7 +23,7 @@ Dizi ve film izlerken dil öğrenmek için bir Chrome eklentisi. Netflix'te ve a
 4. **Paketlenmemiş öğe yükle**'ye tıkla ve bu klasörü (`manifest.json` dosyasının bulunduğu klasör) seç.
 5. Açık olan video sekmelerini yenile.
 
-Chrome 111 veya üstü gerekir. Derleme adımı yoktur.
+Chrome 111 veya üstü gerekir. Derleme adımı yoktur. Mevcut kurulumu güncelliyorsan dosyaları aynı klasörde güncelle, ardından `chrome://extensions` sayfasında eklentiyi yeniden yükle. Eklentiyi kaldırmana gerek yok. Kelime kaydetmek ve oyun oynamak için bu sürümde hesapla giriş gerekir.
 
 ## Kullanım
 
@@ -90,6 +97,7 @@ Her kelime üç durumdan birindedir ve altyazıda buna göre görünür: **yeni*
 | Hatırlama | **Harf karıştırma** | +12 | Karışık harfleri sırayla seçerek kelimeyi kur; üç yanlış harften sonra yanlış sayılır | harf tuşları |
 | Hatırlama | **Harf tahmini** | +12 | Çevirisi verilen kelimeyi harf harf tahmin et; altı yanlış tahmin hakkı | harf tuşları |
 | Bağlam | **Boşluk doldurma** | +12 | Kelimeyi kaydettiğin cümledeki boşluğa gelen kelimeyi seç | `1`–`4` |
+| Bağlam | **Replik avı** | +12 | Verilen kelimeyi hangi replikte kaydettiğini bul | `1`–`3` |
 | Bağlam | **Cümle kurma** | +12 | Kaydettiğin cümlenin karışık sözcüklerini sıraya diz; ilk denemede yanlışsa bir düzeltme hakkı (puansız) | `1`–`9` sözcük, Backspace geri al, Alt+`←`/`→` kaydır, Enter denetle |
 | Dinleme | **Dinleme (yaz)** | +14 | Kelimeyi dinle ve yaz | Enter, `↑` yeniden dinle, `↓` yavaş dinle |
 | Dinleme | **Dinle ve seç** | +10 | Kelimeyi dinle, dört seçenekten anlamını seç | `1`–`4`, `↑` yeniden, `↓` yavaş |
@@ -98,7 +106,7 @@ Her oyun fareyle/dokunarak da oynanır (harfler ve sözcükler ekranda düğme o
 
 - Yazmada büyük/küçük harf ve baştaki-sondaki boşluk önemsizdir. Yalnızca aksan ya da özel harf farkı varsa (örneğin `uber` / `über`) yanıt "neredeyse doğru" sayılır ve doğru yazım gösterilir. Yanlışta doğru yazım harf harf farkla gösterilir. İpucu kullanıp doğru yazarsan kelime puan kazanmaz ve yeniden sorulur.
 - Seçeneklerdeki çeldiriciler kendi kelimelerinden seçilir; aynı çeviriye sahip iki kelime aynı soruda seçenek olmaz.
-- Seçenekli oyunlar için çevirisi farklı en az 4 kelime, eşleştirme / hafıza / hızlı tur için en az 4 kelime, boşluk doldurma için cümlesiyle kaydedilmiş kelime, cümle kurma için 4–12 sözcüklü cümle gerekir. Harf karıştırmaya 3–20 harfli kelimeler girer. Dinleme oyunları tarayıcının yerleşik seslerini kullanır; öğrendiğin dil için ses yüklü değilse kapalı görünür ve nedeni yazar.
+- “Çoktan seçmeli”, “Boşluk doldurma” ve “Dinle ve seç” oyunları için çevirisi farklı en az 4 kelime, eşleştirme / hafıza / hızlı tur için en az 4 kelime, boşluk doldurma için cümlesiyle kaydedilmiş kelime, cümle kurma için 4–12 sözcüklü cümle gerekir. Harf karıştırmaya 3–20 harfli kelimeler girer. Dinleme oyunları tarayıcının yerleşik seslerini kullanır; öğrendiğin dil için ses yüklü değilse kapalı görünür ve nedeni yazar.
 - Hızlı turda süre ilk cevabınla başlar; süre bitince yetişmeyen kelimeler sayılmaz.
 - **Cevap geri bildirimi** kelimenin yeni puanını ve değişimi gösterir. **Tur sonu:** doğru/yanlış özeti, kazanılan puan, günün hedefi, o turda öğrenilen kelimeler, zorlandığın kelimeler ve "Yanlışları tekrar çalış".
 
@@ -145,24 +153,22 @@ Bir kelimeye bir kez bakıldıysa sonucu (çeviri, tanım, örnekler ve AI açı
 ## Çeviri ve gizlilik
 
 - Çeviri için Google Translate'in **resmi olmayan, anahtarsız genel ucu** (`translate.googleapis.com`) kullanılır. Bu uç için bir hizmet garantisi yoktur; yavaşlayabilir, istekleri sınırlayabilir ya da tamamen kapanabilir.
-- **Çevrilen altyazı cümleleri ve baktığın kelimeler çeviri için bu servise gönderilir.** Bunun dışında hiçbir veri dışarı gönderilmez; hesap, analiz ya da izleme yoktur.
+- **Çevrilen altyazı cümleleri ve baktığın kelimeler çeviri için bu servise gönderilir.** Hesap eşitlemesinde gönderilen veriler aşağıda açıklanmıştır.
 - Çeviri motoru olarak "Cihaz içi" seçiliyse ve dil paketi hazırsa cümleler bilgisayarında çevrilir. Yine de şu durumlarda Google'a istek gider: altyazının dili henüz algılanmamışken, cihaz içi çeviri geciktiğinde ya da hata verdiğinde ve kelime kartındaki sözlük sorgularında. AI'nin ürettiği açıklama ve örnekler de aynı çeviri hattıyla hedef dile çevrilir.
-- Ayarların, kelime defterin, çalışma istatistiklerin (son 60 gün) ve önbellek yalnızca kendi tarayıcında (`chrome.storage.local`) saklanır. Yedek almak için defterden ya da Ayarlar > Veri'den JSON dışa aktar.
+- Ayarların, kelime defterin, çalışma istatistiklerin (son 60 gün) ve önbellek kendi tarayıcında (`chrome.storage.local`) saklanır. Yedek almak için defterden ya da Ayarlar > Veri'den JSON dışa aktar.
 - Seslendirme (dinle düğmeleri, Dinleme oyunu) tarayıcının ve işletim sisteminin yerleşik seslerini kullanır.
 - Eklenti altyazıyı bulabilmek için tüm sitelerde çalışma izni ister.
 - Geliştiriciler için: çeviri sağlayıcısı `src/background/service-worker.js` içindeki `translateText()` fonksiyonunun arkasındadır; başka bir servise geçmek için orayı değiştirmek yeterlidir.
 
 ## Hesap ve eşitleme
 
-Bu bölüm isteğe bağlıdır ve **varsayılan olarak kapalıdır**: `src/shared/cloud-config.js` boş olduğu sürece eklenti hiçbir sunucuya bağlanmaz, hesap istemez ve yukarıdaki gizlilik maddeleri aynen geçerlidir.
-
-Kendi [Supabase](https://supabase.com) projeni bağlarsan (adım adım: [`docs/SUPABASE-KURULUM.md`](docs/SUPABASE-KURULUM.md)):
+Bu depoda Supabase bağlantısı yapılandırıldı ve `requireAccount` açık. Kendi sunucun için [kurulum belgesine](docs/SUPABASE-KURULUM.md) bakabilirsin. `src/shared/cloud-config.js` içinde URL ve genel anahtar boş bırakıldığında hesap eşitlemesi kapanır. Çeviri istekleri ayrı çalışır.
 
 - **Hesap** sayfasından e-posta ve şifreyle hesap açar ya da giriş yaparsın. Giriş yapılmadan kelime kaydedilemez; altyazı ve çeviri çalışmaya devam eder.
 - Kelime defterin (puanlar ve tekrar bilgileri dahil), çalışma istatistiklerin ve cihaza özel olmayan ayarların Supabase projendeki hesabına yazılır ve giriş yaptığın diğer cihazlara iner. Tema, altyazı konumu, AI ve site kapatma tercihleri cihazda kalır.
 - Önce yerele yazılır, sonra eşitlenir: internet yokken çalışmaya devam edersin, değişiklikler bağlantı gelince gönderilir. Aynı kelime iki cihazda değiştiyse en son değiştirilen kazanır; silinen kelime diğer cihazlarda da silinir.
 - Çıkış yaparken bu cihazdaki kelimeleri tutmayı ya da silmeyi seçersin. **Hesabı sil** sunucudaki tüm verini kalıcı olarak siler.
-- Şifren hiçbir yere kaydedilmez; oturum belirteci yalnızca bu tarayıcıda tutulur. Yapılandırmaya yalnızca projenin **genel (publishable / anon)** anahtarı yazılır; `service_role` / secret anahtarı **asla** eklentiye konmaz.
+- Eklenti parolanı yerel depoda saklamaz. Oturum belirteci bu tarayıcıda tutulur. Yapılandırmaya yalnızca projenin **genel (publishable / anon)** anahtarı yazılır; `service_role` / secret anahtarı **asla** eklentiye konmaz.
 
 ## Sorun giderme
 
@@ -180,3 +186,7 @@ Kendi [Supabase](https://supabase.com) projeni bağlarsan (adım adım: [`docs/S
 | Kısayollar çalışmıyor | Önce videoya bir kez tıkla; bir yazı alanında olmadığından ve Ctrl/Alt basılı olmadığından emin ol. |
 | Çalış'ta bir oyun kapalı görünüyor | Kartın altında nedeni yazar: yeterli kelime yok (çevirisi farklı en az 4 kelime), cümlesiyle kaydedilmiş kelime yok ya da öğrendiğin dil için tarayıcıda ses yok. "Yalnızca zamanı gelenler" açıksa kapatmayı dene. |
 | Dinle düğmesi / Dinleme oyunu yok | Tarayıcında o dil için ses yüklü değil. İşletim sisteminin dil ayarlarından o dil için konuşma (metin okuma) sesi ekle, sonra sayfayı yenile. |
+
+## Testler
+
+Node.js 20 veya üstüyle proje kökünde `node --test tests/*.test.js` çalıştır. Testler ek paket gerektirmez. Çalışma mantığı ve arka plan mesajları örnek verilerle sınanır. Gerçek bir hesaba veya ağa bağlanılmaz.

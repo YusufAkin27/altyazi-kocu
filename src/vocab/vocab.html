@@ -24,6 +24,7 @@
             <button type="button" class="btn btn-ghost" data-export="json" title="Bütün defteri JSON olarak indir"><span data-icon="download" data-icon-size="16"></span>JSON</button>
             <button type="button" class="btn btn-ghost" data-import title="Daha önce indirdiğin JSON dosyasını geri yükle"><span data-icon="upload" data-icon-size="16"></span>İçe aktar</button>
             <input type="file" id="import-file" accept=".json,application/json" hidden>
+            <button type="button" id="new-word" class="btn" aria-haspopup="dialog">Kelime ekle</button>
             <a id="study-btn" class="btn btn-primary" href="../study/study.html">Çalışmaya başla</a>
           </div>
         </header>
@@ -65,7 +66,7 @@
         <section id="empty" class="first-run" hidden>
           <div class="first-run-text">
           <h2>Defter henüz boş</h2>
-          <p class="lead">Kelimeler izlerken eklenir, burada tekrar edilir.</p>
+          <p class="lead">“Kelime ekle” ile ilk kaydını oluştur ya da izlerken altyazıdan kaydet.</p>
           <ol class="steps">
             <li>Netflix'te ya da altyazılı video oynatan başka bir sitede bir bölüm aç ve oynatıcının altyazısını etkinleştir.</li>
             <li>Altyazıda bilmediğin kelimeye sol tıkla. Video durur, çevirisi küçük bir kartta açılır ve kelime bilmediklerine eklenir.</li>
@@ -82,10 +83,37 @@
     </main>
   </div>
 
+  <dialog class="dialog word-dialog" id="word-dialog" aria-labelledby="editor-title">
+    <form id="word-form">
+      <h2 id="editor-title">Kelime ekle</h2>
+      <p class="small" id="editor-language"></p>
+      <label>Kelime veya ifade
+        <input id="word-input" class="field" maxlength="100" required autocomplete="off" dir="auto" placeholder="Örn. give up">
+      </label>
+      <label>Çeviri
+        <input id="translation-input" class="field" maxlength="500" required autocomplete="off" dir="auto" placeholder="Örn. vazgeçmek">
+      </label>
+      <div id="new-context">
+        <label>Örnek cümle (isteğe bağlı)
+          <textarea id="sentence-input" class="field" rows="2" maxlength="2000" dir="auto" placeholder="Don't give up now."></textarea>
+        </label>
+        <label>Kaynak (isteğe bağlı)
+          <input id="source-input" class="field" maxlength="300" placeholder="Dizi, film veya kitap adı" dir="auto">
+        </label>
+      </div>
+      <p id="editor-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="cancel-word">Vazgeç</button>
+        <button type="submit" class="btn btn-primary" id="save-word">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="../shared/settings.js"></script>
   <script src="../shared/shell.js"></script>
   <script src="../shared/data.js"></script>
   <script src="../shared/demos.js"></script>
+  <script src="../study/core.js"></script>
   <script src="vocab.js"></script>
 </body>
 </html>

@@ -869,6 +869,15 @@
       ...[0, 1].flatMap((row) => [0, 1, 2, 3, 4, 5, 6, 7].map((c) =>
         r(18 + c * 12.2, 38 + row * 13, 9.5, 10, row === 0 && c === 2 ? "ga-soft" : "ga-surface", 2)))
     ],
+    scene: () => [
+      r(44, 6, 44, 7, "ga-amber", 3),
+      ...[0, 1, 2].flatMap((i) => [
+        r(14, 18 + 16 * i, 104, 13, i === 1 ? "ga-soft" : "ga-surface", 3),
+        r(21, 23 + 16 * i, 14 + i * 13, 3, "ga-ink"),
+        r(39 + i * 13, 23 + 16 * i, 15, 3, "ga-amber"),
+        r(58 + i * 13, 23 + 16 * i, 48 - i * 13, 3, "ga-line")
+      ])
+    ],
     // üstte çeviri satırı, ortada dizilen sözcük karoları + boş yer, altta kalan karolar
     sentence: () => [
       r(14, 8, 70, 4, "ga-amber"),
@@ -896,7 +905,7 @@
     return svg;
   }
 
-  const GAME_NAMES = [["cards", "Kartlar"], ["match", "Eşleştirme"], ["choice", "Çoktan seçmeli"], ["typing", "Yazma"], ["cloze", "Boşluk doldurma"], ["listen", "Dinleme"], ["memory", "Hafıza"], ["speed", "Hızlı tur"], ["scramble", "Harf karıştırma"], ["guess", "Harf tahmini"], ["sentence", "Cümle kurma"], ["listenChoice", "Dinle ve seç"]];
+  const GAME_NAMES = [["cards", "Kartlar"], ["match", "Eşleştirme"], ["choice", "Çoktan seçmeli"], ["typing", "Yazma"], ["cloze", "Boşluk doldurma"], ["scene", "Replik avı"], ["listen", "Dinleme"], ["memory", "Hafıza"], ["speed", "Hızlı tur"], ["scramble", "Harf karıştırma"], ["guess", "Harf tahmini"], ["sentence", "Cümle kurma"], ["listenChoice", "Dinle ve seç"]];
 
   function gamesDemo(host) {
     const grid = h("div", "demo-games");

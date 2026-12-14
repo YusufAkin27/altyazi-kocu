@@ -25,15 +25,33 @@
     siteHostEl.textContent = siteHost;
   }
 
+  let storedWords = [];
+  let stats = {};
+  function renderTraining() {
+    const core = AK.study.core;
+    const pool = core.studyPool(storedWords);
+    $("training").hidden = !pool.length;
+    if (!pool.length) return;
+    const goal = core.goalProgress(stats, AK.settings.studyDailyGoal);
+    const now = Date.now();
+    const due = pool.filter((w) => core.isDue(w, now)).length;
+    $("pop-progress").textContent = `Bugün · ${goal.done} / ${goal.goal} doğru`;
+    $("pop-meter").style.width = (100 * goal.fraction) + "%";
+    $("pop-due").textContent = due ? `${due} kelimenin tekrar zamanı geldi` : "Bekleyen tekrar yok";
+    $("quick-label").textContent = `Mini tur · ${Math.min(pool.length, 5)}`;
+  }
+
   function renderWords(raw) {
     const words = Array.isArray(raw) ? raw.filter((w) => w && typeof w.word === "string") : [];
+    storedWords = words;
+    renderTraining();
     const unknown = words.filter((w) => !w.learned);
     $("n-unknown").textContent = String(unknown.length);
     $("n-known").textContent = String(words.length - unknown.length);
     // Bilinen kelimelerin çevirisi boş olabilir; son eklenenler bilmediklerimden seçilir.
     const recent = unknown
       .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
-      .slice(0, 3);
+      .slice(0, 2);
     const list = $("recent");
     list.replaceChildren();
     for (const w of recent) {
@@ -90,22 +108,28 @@
       });
     });
 
+    $("quick").addEventListener("click", () => chrome.tabs.create({ url: AK.pageUrl("study") + "#quick" }));
     $("open-vocab").addEventListener("click", () => chrome.runtime.openOptionsPage());
     $("open-settings").addEventListener("click", () => chrome.tabs.create({ url: AK.pageUrl("settings") }));
     $("open-help").addEventListener("click", () => chrome.tabs.create({ url: AK.pageUrl("help") }));
 
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && changes.words) renderWords(changes.words.newValue);
+      if (area !== "local") return;
+      if (changes.studyStats) stats = changes.studyStats.newValue;
+      if (changes.words) renderWords(changes.words.newValue);
+      else if (changes.studyStats) renderTraining();
     });
   }
 
   async function init() {
     bind();
     AK.onSettings(renderSite);
-    const [got, host] = await Promise.all([chrome.storage.local.get("words"), readSiteHost(), AK.initControls()]);
+    AK.onSettings(renderTraining);
+    const [got, host] = await Promise.all([chrome.storage.local.get(["words", "studyStats"]), readSiteHost(), AK.initControls()]);
     siteHost = host;
     if (!host) siteHostEl.textContent = "Bu sayfada kullanılamaz.";
     renderSite(AK.settings);
+    stats = got.studyStats;
     renderWords(got.words);
   }
 

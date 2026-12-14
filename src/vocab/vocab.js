@@ -108,7 +108,11 @@
     const wordLine = el("div", "word-line");
     r.speak = AK.speak.button("", "");
     wordLine.append(r.word, r.speak);
-    head.append(wordLine, r.translation, r.alts);
+    r.edit = el("button", "edit-translation");
+    r.edit.type = "button";
+    r.edit.setAttribute("aria-haspopup", "dialog");
+    r.edit.addEventListener("click", () => openEditor(rec.entry));
+    head.append(wordLine, r.translation, r.alts, r.edit);
 
     const ctx = el("div", "entry-context");
     r.sentence = el("p", "entry-sentence");
@@ -253,7 +257,11 @@
     r.score.setAttribute("role", "img");
     r.score.setAttribute("aria-label", `Öğrenme puanı ${score} / ${SCORE_MAX}`);
     r.capped.hidden = !cappedToday(w);
-    r.study.href = "../study/study.html" + (str(w.title) ? "?title=" + encodeURIComponent(w.title) : "");
+    const hasTranslation = Boolean(AK.study.core.translationKey(w));
+    r.edit.textContent = hasTranslation ? "Çeviriyi düzenle" : "Çeviri ekle";
+    r.edit.setAttribute("aria-label", w.word + " · " + r.edit.textContent);
+    r.study.hidden = !AK.study.core.eligible(w);
+    r.study.href = "../study/study.html#word=" + encodeURIComponent(w.id);
     r.study.setAttribute("aria-label", `${w.word}: oyunlarla çalış`);
     r.demote.setAttribute("aria-label", `${w.word}: bilmediklerime geri al`);
     rec.el.classList.toggle("has-note", Boolean(str(w.note)));
@@ -311,10 +319,11 @@
     $("n-known").textContent = String(learnedCount);
     listEl.classList.toggle("list--compact", state.status === "known");
     const studyBtn = $("study-btn");
-    const nothingToStudy = words.length === learnedCount;
+    const nothingToStudy = !words.some((w) => AK.study.core.eligible(w) && (!state.title || w.title === state.title));
     studyBtn.setAttribute("aria-disabled", String(nothingToStudy));
     studyBtn.tabIndex = nothingToStudy ? -1 : 0;
-    studyBtn.href = "../study/study.html" + (state.title ? "?title=" + encodeURIComponent(state.title) : "");
+    if (nothingToStudy) studyBtn.removeAttribute("href");
+    else studyBtn.href = "../study/study.html" + (state.title ? "?title=" + encodeURIComponent(state.title) : "");
 
     const list = filtered();
     matchCount = list.length;
@@ -376,7 +385,68 @@
 
   /* ---------- bağlama ---------- */
 
+  let editing = null;
+  let languages;
+  const dialog = $("word-dialog");
+
+  function openEditor(entry) {
+    editing = entry;
+    languages = {
+      sourceLang: entry?.sourceLang || AK.settings.learnLang,
+      targetLang: entry?.targetLang || AK.settings.targetLang
+    };
+    $("word-form").reset();
+    $("editor-title").textContent = entry ? "Çeviriyi düzenle" : "Kelime ekle";
+    $("editor-language").textContent = AK.langName(languages.sourceLang) + " → " + AK.langName(languages.targetLang);
+    $("editor-error").hidden = true;
+    $("word-input").value = entry?.word ?? "";
+    $("word-input").readOnly = Boolean(entry);
+    $("translation-input").value = entry?.translation ?? "";
+    $("new-context").hidden = Boolean(entry);
+    dialog.showModal();
+    $(entry ? "translation-input" : "word-input").focus();
+  }
+
+  async function submitWord(event) {
+    event.preventDefault();
+    if ($("save-word").disabled) return;
+    const word = $("word-input").value.trim();
+    const translation = $("translation-input").value.trim();
+    try {
+      if (!AK.data.normalizeId(word) || !AK.study.core.translationKey({ translation })) {
+        throw new Error("Kelime ve çeviri alanlarına en az bir harf veya sayı yaz.");
+      }
+      $("save-word").disabled = $("cancel-word").disabled = true;
+      if (editing) {
+        await send({ type: "updateWord", id: editing.id, patch: { translation } });
+      } else {
+        const entry = { word, translation, ...languages,
+          sentence: $("sentence-input").value.trim(), title: $("source-input").value.trim() };
+        await send({ type: "saveWord", createOnly: true, entry });
+        searchEl.value = state.q = "";
+        titleSel.value = state.title = "";
+        sortSel.value = state.sort = "newest";
+        state.status = "unknown";
+        document.querySelector('input[name="status"][value="unknown"]').checked = true;
+        resetAndRender();
+      }
+      dialog.close();
+      toast(editing ? "Çeviri güncellendi." : "Kelime defterine eklendi.");
+    } catch (err) {
+      $("editor-error").textContent = err.message;
+      $("editor-error").hidden = false;
+    } finally {
+      $("save-word").disabled = $("cancel-word").disabled = false;
+    }
+  }
+
   function bind() {
+    $("new-word").addEventListener("click", () => openEditor(null));
+    $("cancel-word").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("cancel", (e) => {
+      if ($("save-word").disabled) e.preventDefault();
+    });
+    $("word-form").addEventListener("submit", submitWord);
     let searchTimer = 0;
     searchEl.addEventListener("input", () => {
       clearTimeout(searchTimer);

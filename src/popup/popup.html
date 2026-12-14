@@ -277,11 +277,19 @@
   </main>
 
   <footer class="pop-foot" aria-labelledby="h-words">
+    <div class="pop-training" id="training" hidden>
+      <div>
+        <p id="pop-progress"></p>
+        <div class="meter" aria-hidden="true"><div class="meter-fill" id="pop-meter"></div></div>
+        <p id="pop-due"></p>
+      </div>
+      <button type="button" id="quick" class="btn btn-primary btn-sm"><span data-icon="play" data-icon-size="15"></span><span id="quick-label">Mini tur</span></button>
+    </div>
     <h2 id="h-words"><span id="n-unknown" class="n-unknown">0</span> bilmediğim, <span id="n-known">0</span> bildiğim kelime</h2>
     <ul id="recent" class="recent"></ul>
     <p id="recent-empty" class="pop-hint" hidden>Altyazıda bir kelimeye tıkla; kelime bilmediklerine eklenir ve burada görünür.</p>
     <div class="pop-actions">
-      <button type="button" id="open-vocab" class="btn btn-primary">Kelime Defteri</button>
+      <button type="button" id="open-vocab" class="btn">Kelime Defteri</button>
       <button type="button" id="open-settings" class="btn">Tüm ayarlar</button>
       <button type="button" id="open-help" class="btn btn-icon" title="Yardım" aria-label="Yardım"><span data-icon="help"></span></button>
     </div>
@@ -290,6 +298,7 @@
   <script src="../shared/settings.js"></script>
   <script src="../shared/shell.js"></script>
   <script src="../shared/controls.js"></script>
+  <script src="../study/core.js"></script>
   <script src="popup.js"></script>
   <script src="account.js"></script>
   <script src="diag.js"></script>

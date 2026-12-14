@@ -1,7 +1,7 @@
 /* Eklenti penceresi — ortak sistemin sıkıştırılmış düzeni. Bileşenler ../shared/ui.css içinde. */
 
 /* Genişlik html'de: dikey kaydırma çubuğu çıkınca içerik yatay taşmaz. */
-html { width: 340px; overflow: hidden; }
+html { width: 372px; overflow: hidden; }
 body.popup {
   display: flex;
   flex-direction: column;
@@ -189,3 +189,19 @@ body.is-off .pop-body [role="tabpanel"] { opacity: 0.5; }
 .pop-gate-actions { display: flex; gap: var(--s2); margin-top: var(--s4); }
 .pop-gate-actions .btn { flex: 1; }
 body.is-gated .pop-tabs, body.is-gated .pop-body, body.is-gated .pop-foot { display: none; }
+
+.pop-training {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 10px var(--s3);
+  margin-bottom: var(--s2);
+  background: #1e232e;
+  border-radius: var(--r-lg);
+  color: white;
+}
+.pop-training > div { flex: 1; min-width: 0; }
+#pop-progress { font-weight: 600; font-variant-numeric: tabular-nums; }
+#pop-due { color: #c6cedb; font-size: var(--fs-xs); }
+.pop-training .meter { display: block; height: 4px; margin: 5px 0; background: #475164; }
+#pop-meter { display: block; background: #ffca64; }

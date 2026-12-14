@@ -13,19 +13,20 @@
   <div class="app">
     <nav id="app-nav" class="app-nav"></nav>
     <main class="app-main">
-      <div class="app-content app-content--narrow">
+      <div class="app-content study-content">
 
         <!-- Ana ekran: günün hedefi, sayılar, tur ayarları, oyun grupları, ilerleme. -->
         <div id="study-home">
           <header class="page-head">
             <div class="page-head-text">
               <h1>Çalış</h1>
-              <p class="lead">Bilmediklerim listendeki kelimeleri kısa oyunlarla çalış. Doğru cevap kelimenin puanını artırır; 100 puana ulaşan kelime kendiliğinden Bildiklerim’e geçer.</p>
+              <p class="lead" id="home-lead">Bir tur başlat ya da çalışmak istediğin oyunu seç.</p>
             </div>
+            <a href="../vocab/vocab.html" class="btn btn-sm"><span data-icon="book" data-icon-size="16"></span>Kelime Defteri</a>
           </header>
 
-          <div id="home-ready" hidden>
-            <section class="goal" aria-labelledby="h-goal">
+          <section class="dashboard" aria-label="Çalışma özeti">
+            <div class="goal">
               <div class="goal-ring" id="goal-ring" role="img" aria-label="">
                 <svg viewBox="0 0 64 64" class="ring" aria-hidden="true" focusable="false">
                   <circle class="ring-track" cx="32" cy="32" r="27"></circle>
@@ -34,23 +35,29 @@
                 <span class="goal-ring-num" aria-hidden="true"><span id="goal-done">0</span><span class="goal-ring-of" id="goal-of">/ 20</span></span>
               </div>
               <div class="goal-text">
-                <h2 id="h-goal">Günün hedefi</h2>
+                <h2>Günlük hedef</h2>
                 <p id="goal-line"></p>
-                <p id="goal-streak" class="muted small">Seri: <span id="n-streak">0</span> gün</p>
-              </div>
-              <div class="goal-pick">
-                <span id="goal-label" class="muted small">Günlük hedef</span>
-                <span class="seg seg-sm" id="goal-size" role="group" aria-labelledby="goal-label">
+                <p id="goal-streak" class="small">Hedef serisi · <span id="n-streak">0</span> gün</p>
+                <div class="goal-buttons" id="goal-size" role="group" aria-label="Günlük doğru cevap hedefi">
                   <button type="button" data-value="10">10</button>
                   <button type="button" data-value="20">20</button>
                   <button type="button" data-value="40">40</button>
-                </span>
+                </div>
               </div>
-            </section>
+            </div>
+            <div class="week">
+              <div class="week-head">
+                <h2>Son 7 gün</h2>
+                <span id="week-total" class="small"></span>
+              </div>
+              <ol id="week-days" aria-label="Günlere göre doğru cevap sayısı"></ol>
+            </div>
+          </section>
 
+          <div id="home-ready" hidden>
             <dl class="today" aria-label="Bugünün özeti">
               <div class="today-item today-item--main">
-                <dt>Bugün tekrar zamanı gelen</dt>
+                <dt>Tekrar zamanı gelen</dt>
                 <dd><span id="n-due">0</span> <span class="today-unit">kelime</span></dd>
               </div>
               <div class="today-item">
@@ -58,67 +65,56 @@
                 <dd id="n-unknown">0</dd>
               </div>
               <div class="today-item">
-                <dt>Bugün çalışılan</dt>
+                <dt>Bugünkü cevaplar</dt>
                 <dd id="n-seen">0</dd>
               </div>
               <div class="today-item">
-                <dt>Doğru oranı</dt>
+                <dt>Bugünkü başarı</dt>
                 <dd id="n-rate">–</dd>
               </div>
             </dl>
 
-            <section class="section" aria-labelledby="h-round">
-              <div class="section-head"><h2 id="h-round">Tur</h2></div>
-              <div class="rows">
-                <label class="row row--wide" for="source">
-                  <span class="row-text">
-                    <span class="row-label">Kaynak</span>
-                    <span class="row-desc">Tüm kelimelerinle ya da yalnızca seçtiğin dizi/filmden kaydettiklerinle çalış.</span>
-                  </span>
-                  <span class="row-control">
-                    <select id="source" class="select">
-                      <option value="">Tüm dizi ve filmler</option>
-                    </select>
-                  </span>
-                </label>
-                <label class="row" for="due-only">
-                  <span class="row-text">
-                    <span class="row-label">Yalnızca zamanı gelenler</span>
-                    <span class="row-desc">Açıkken tura yalnızca bugün tekrar zamanı gelmiş kelimeler girer.</span>
-                  </span>
-                  <span class="row-control"><input type="checkbox" id="due-only" class="switch" role="switch"></span>
-                </label>
-                <div class="row">
-                  <span class="row-text">
-                    <span class="row-label" id="len-label">Tur uzunluğu</span>
-                    <span class="row-desc">Bir turda sorulacak kelime sayısı.</span>
-                  </span>
-                  <span class="row-control">
-                    <span class="seg" id="round-size" role="group" aria-labelledby="len-label">
-                      <button type="button" data-value="5">5</button>
-                      <button type="button" data-value="10">10</button>
-                      <button type="button" data-value="20">20</button>
-                    </span>
-                  </span>
-                </div>
-              </div>
-
-              <p id="pool-note" class="note" hidden></p>
-
+            <section class="planner" aria-labelledby="h-round">
               <div class="mixed">
                 <div class="mixed-text">
-                  <h3>Karışık tur</h3>
-                  <p id="mixed-desc" class="muted small"></p>
+                  <h2 id="h-round">Karışık tur</h2>
+                  <p id="mixed-desc" class="muted small" aria-live="polite"></p>
                 </div>
-                <button type="button" id="start-mixed" class="btn btn-primary btn-lg">Karışık tura başla</button>
+                <button type="button" id="start-mixed" class="btn btn-primary btn-lg"><span data-icon="play" data-icon-size="17"></span>Tura başla</button>
               </div>
+              <div class="plan-controls">
+                <label>Kaynak
+                  <select id="source" class="select"><option value="">Tüm dizi ve filmler</option></select>
+                </label>
+                <label>Kelime grubu
+                  <select id="focus" class="select">
+                    <option value="all">Tüm bilmediklerim</option>
+                    <option value="mistakes">Yanlış yaptıklarım</option>
+                    <option value="recent">Son 7 günde eklenenler</option>
+                  </select>
+                </label>
+                <div>
+                  <span id="len-label">Tur uzunluğu</span>
+                  <div class="seg" id="round-size" role="group" aria-labelledby="len-label">
+                    <button type="button" data-value="5">5</button>
+                    <button type="button" data-value="10">10</button>
+                    <button type="button" data-value="20">20</button>
+                  </div>
+                </div>
+              </div>
+              <div class="plan-foot">
+                <label for="due-only"><input type="checkbox" id="due-only" class="switch" role="switch"> Yalnızca zamanı gelenler</label>
+                <button type="button" id="reset-pool" class="btn btn-ghost btn-sm" hidden>Filtreleri temizle</button>
+              </div>
+              <p id="pool-note" class="note" hidden></p>
             </section>
 
             <section class="section" aria-labelledby="h-games">
               <div class="section-head">
                 <h2 id="h-games">Oyunlar</h2>
-                <p class="muted small">Tek bir oyunla çalışmak için seç. Her kartta oyunun doğru cevap puanı yazar; zor oyun daha çok puan verir.</p>
+                <p class="muted small">Yukarıdaki tur ayarları tüm oyunlar için geçerli. Kartlardaki puanları doğru cevaplarla kazanırsın.</p>
               </div>
+              <div id="skills" role="group" aria-label="Oyunları beceriye göre filtrele"></div>
               <div id="games" class="game-groups"></div>
             </section>
 
@@ -188,6 +184,7 @@
   <script src="games/cards.js"></script>
   <script src="games/match.js"></script>
   <script src="games/choice.js"></script>
+  <script src="games/scene.js"></script>
   <script src="games/typing.js"></script>
   <script src="games/memory.js"></script>
   <script src="games/speed.js"></script>
