@@ -550,70 +550,79 @@
     const note = $("engine-note");
     if (note) {
       const noPack = s.translationEngine === "device" && tr.state !== "available";
-      const noKey = s.translationEngine === "ai" && aiKey === false;
-      note.hidden = !(noPack || noKey);
-      note.textContent = noKey
-        ? "Ayarlar sayfasında Gemini anahtarı girilene kadar Google kullanılır."
+      const noAi = s.translationEngine === "ai" && localAi != null && localAi.state !== "ready";
+      note.hidden = !(noPack || noAi);
+      note.textContent = noAi
+        ? "Yerel AI hazır değil; Ayarlar sayfasından hazırlanana kadar Google kullanılır."
         : "Paket hazır olana kadar Google kullanılır.";
     }
-    renderAiKey();
+    renderLocalAi();
     checkTranslator();
   }
 
-  // Gemini anahtarı yalnızca worker'da durur; sayfalar yalnızca var olup olmadığını öğrenir.
-  let aiKey = null;
+  // Yerel AI (Ollama): durum worker'dan okunur. { state, models, model }
+  let localAi = null;
+  const LOCAL_AI_TEXT = {
+    ready: ["Hazır", "badge badge-success"],
+    "ai-offline": ["Ollama çalışmıyor", "badge badge-warning"],
+    "ai-origin": ["İzin gerekiyor", "badge badge-warning"],
+    "ai-no-model": ["Model yok", "badge badge-warning"]
+  };
 
-  function renderAiKey() {
-    const state = $("ai-key-state");
-    if (!state) return;
-    state.textContent = aiKey == null ? "Denetleniyor" : aiKey ? "Kayıtlı" : "Girilmedi";
-    state.className = aiKey ? "badge badge-success" : "badge";
-    $("ai-key-clear").hidden = !aiKey;
+  function renderLocalAi() {
+    const node = $("local-ai-state");
+    if (!node) return;
+    const [text, cls] = localAi == null ? ["Denetleniyor", "badge"] : LOCAL_AI_TEXT[localAi.state] ?? ["Yanıt yok", "badge badge-warning"];
+    node.textContent = text;
+    node.className = cls;
+    const ready = localAi?.state === "ready";
+    const select = $("local-ai-model");
+    const names = localAi?.models ?? [];
+    if ([...select.options].map((o) => o.value).join("|") !== names.join("|")) {
+      select.replaceChildren(...names.map((name) => new Option(name, name)));
+    }
+    select.value = localAi?.model ?? "";
+    select.hidden = !ready;
+    $("local-ai-steps").hidden = localAi == null || ready;
   }
 
-  async function checkAiKey() {
+  async function checkLocalAi() {
     try {
-      aiKey = (await AK.send({ type: "aiKeyStatus" })).hasKey === true;
+      localAi = await AK.send({ type: "localAiStatus" });
     } catch {
-      aiKey = false;
+      localAi = { state: "ai-failed", models: [], model: "" };
     }
     renderAi();
   }
 
-  function bindAiKey() {
-    const form = $("ai-key-form");
-    if (!form) return;
-    const input = $("ai-key");
-    const save = $("ai-key-save");
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!input.value.trim() || save.disabled) return;
-      save.disabled = true;
-      save.textContent = "Deneniyor";
+  function bindLocalAi() {
+    const btn = $("local-ai-test");
+    if (!btn) return;
+    // İzin yalnızca bu eklentiye verilir, bütün eklentilere değil.
+    $("local-ai-origin").textContent = `setx OLLAMA_ORIGINS "${chrome.runtime.getURL("").replace(/\/$/, "")}"`;
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Deneniyor";
       try {
-        const res = await AK.send({ type: "aiKeySet", key: input.value });
-        aiKey = true;
-        input.value = "";
+        const res = await AK.send({ type: "localAiTest" });
         await AK.patchSettings({ translationEngine: "ai" });
-        AK.toast(`AI çevirisi açıldı. Deneme: “${AK.str(res.sample)}”`);
+        AK.toast(`Yerel AI açıldı (${AK.fmtMs(res.ms)}). Deneme: “${AK.str(res.sample)}”`);
       } catch (err) {
         AK.fail(err);
       } finally {
-        save.disabled = false;
-        save.textContent = "Dene ve kaydet";
-        renderAi();
+        btn.disabled = false;
+        btn.textContent = "Dene ve aç";
+        checkLocalAi();
       }
     });
-    $("ai-key-clear").addEventListener("click", async () => {
+    $("local-ai-model").addEventListener("change", async (e) => {
       try {
-        await AK.send({ type: "aiKeyClear" });
-        aiKey = false;
-        if (AK.settings.translationEngine === "ai") await AK.patchSettings({ translationEngine: "google" });
-        AK.toast("Gemini anahtarı silindi.");
+        await AK.send({ type: "localAiModel", model: e.target.value });
+        AK.toast("Model değişti. Açık video sekmelerini yenile.");
       } catch (err) {
         AK.fail(err);
       }
-      renderAi();
+      checkLocalAi();
     });
   }
 
@@ -670,8 +679,8 @@
     }
     checkLanguageModel();
     if (hasAiSummary) {
-      bindAiKey();
-      checkAiKey();
+      bindLocalAi();
+      checkLocalAi();
     }
   }
 

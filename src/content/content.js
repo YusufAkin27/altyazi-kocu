@@ -97,8 +97,8 @@
   const PREFETCH_AHEAD = 4;
   const PREFETCH_AHEAD_DEVICE = 2;
   const PREFETCH_AHEAD_AI = 8;    // bu kadar ilerideki satır çevrilmemişse sıradaki öbek istenir
-  const AI_BLOCK = 12;
-  const AI_BLOCK_NOW = 6;         // ekrandaki satır bekliyorken küçük öbek: yanıt daha çabuk gelir
+  const AI_BLOCK = 8;
+  const AI_BLOCK_NOW = 3;         // ekrandaki satır bekliyorken küçük öbek: yanıt daha çabuk gelir
   const AUTO_SAVE_WAIT_MS = 2500; // sol tıkla eklemede lookup bu kadar beklenir
   const TRANSLATE_DWELL_MS = 150; // hızlı A/D geçişinde ara cümleler için istek gitmesin
 
@@ -2191,21 +2191,21 @@
   }
 
   const AI_NOTICES = {
-    "ai-no-key": "AI çevirisi için Ayarlar'dan Gemini anahtarı gir; şimdilik Google kullanılıyor",
-    "ai-bad-key": "Gemini anahtarı geçersiz; Google çevirisi kullanılıyor",
-    "ai-quota": "Gemini sınırı doldu; bir süre Google çevirisi kullanılıyor",
-    "ai-failed": "AI çevirisi yanıt vermedi; Google çevirisi kullanılıyor"
+    "ai-offline": "Ollama çalışmıyor; Google çevirisi kullanılıyor",
+    "ai-origin": "Ollama eklentiye izin vermiyor (Ayarlar > AI ve çeviri); Google kullanılıyor",
+    "ai-no-model": "Ollama'da çeviri modeli yok (Ayarlar > AI ve çeviri); Google kullanılıyor",
+    "ai-failed": "Yerel AI yanıt vermedi; Google çevirisi kullanılıyor"
   };
 
   // cues[from]'dan başlayan öbeği tek istekle çevirtir; her satır kendi kaydına yazılır.
-  function requestAiBlock(cues, from, size) {
+  function requestAiBlock(cues, from, size, urgent) {
     const block = Pure.aiBlock(cues, from, size, (k) => usable(S.tr.cache.get(trKey(cues[k]))));
     if (!block.lines.length) return;
     const lang = S.settings.targetLang;
     const src = fromLang();
     const request = send({
       type: "translateBatch", lines: block.lines, before: block.before, after: block.after,
-      title: mediaTitle(), to: lang, from: src
+      title: mediaTitle(), to: lang, from: src, urgent
     });
     block.lines.forEach((sentence, n) => {
       const entry = { state: "pending", translation: "", detected: "", at: Date.now(), promise: null, sentence };
@@ -2229,12 +2229,12 @@
     const known = S.src.kind === "none" ? [] : S.src.cues;
     const i = S.src.kind === "cue" ? Pure.indexOfCue(known, cue) : -1;
     if (i >= 0) {
-      requestAiBlock(known, i, AI_BLOCK_NOW);
+      requestAiBlock(known, i, AI_BLOCK_NOW, true);
       return;
     }
     // Sınırlı mod: ilerideki satırlar bilinmez, yalnızca görülmüş olanlar bağlam olur.
     const seen = known.filter((c) => c.start < cue.start).slice(-5);
-    requestAiBlock([...seen, cue], seen.length, 1);
+    requestAiBlock([...seen, cue], seen.length, 1, true);
   }
 
   function translationFor(cue) {
@@ -2348,7 +2348,7 @@
     if (usesAi()) {
       for (let k = i + 1; k <= i + PREFETCH_AHEAD_AI && k < cues.length; k++) {
         if (!Pure.hasLetters(cues[k].text) || peekTranslation(cues[k])) continue;
-        requestAiBlock(cues, k, AI_BLOCK);
+        requestAiBlock(cues, k, AI_BLOCK, false);
         break;
       }
       return;

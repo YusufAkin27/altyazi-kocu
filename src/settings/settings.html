@@ -467,28 +467,35 @@
             <label class="row row--wide" for="translationEngine">
               <span class="row-text">
                 <span class="row-label">Çeviri motoru</span>
-                <span class="row-desc">AI, cümleyi önceki ve sonraki repliklerle birlikte anlayıp çevirir. Google satır satır, cihaz içi paket ise bu bilgisayarda çevirir.</span>
+                <span class="row-desc">Yerel AI, cümleyi önceki ve sonraki repliklerle birlikte anlayıp çevirir. Google satır satır, cihaz içi paket ise bu bilgisayarda çevirir.</span>
                 <span class="row-desc" id="engine-note" hidden>Paket hazır olana kadar Google kullanılır.</span>
               </span>
               <span class="row-control">
                 <select id="translationEngine" class="select" data-select="translationEngine">
                   <option value="google">Google</option>
-                  <option value="ai">AI (Gemini)</option>
+                  <option value="ai">Yerel AI (Ollama)</option>
                   <option value="device">Cihaz içi</option>
                 </select>
               </span>
             </label>
-            <form class="row row--wide" id="ai-key-form">
+            <div class="row row-static row--wide">
               <span class="row-text">
-                <span><label class="row-label" for="ai-key">Gemini anahtarı</label> <span id="ai-key-state" class="badge" aria-live="polite">Denetleniyor</span></span>
-                <span class="row-desc">AI çevirisi için gerekir. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio'dan</a> alabilirsin. Altyazı satırları ve dizi/film adı Gemini'ye gönderilir; ücretsiz planda Google bu içeriği ürünlerini geliştirmek için kullanabilir.</span>
+                <span><span class="row-label">Yerel AI (Ollama)</span> <span id="local-ai-state" class="badge" aria-live="polite">Denetleniyor</span></span>
+                <span class="row-desc">Altyazıyı bu bilgisayarda çalışan bir model çevirir; anahtar ya da ücret gerekmez. Model yetişemezse o satır Google ile çevrilir.</span>
               </span>
               <span class="row-control">
-                <input id="ai-key" class="field" type="password" autocomplete="off" spellcheck="false" placeholder="Anahtarı yapıştır">
-                <button type="submit" id="ai-key-save" class="btn">Dene ve kaydet</button>
-                <button type="button" id="ai-key-clear" class="btn btn-ghost" hidden>Sil</button>
+                <select id="local-ai-model" class="select" aria-label="Yerel AI modeli" hidden></select>
+                <button type="button" id="local-ai-test" class="btn">Dene ve aç</button>
               </span>
-            </form>
+            </div>
+            <div class="row row-static" id="local-ai-steps" hidden>
+              <ol class="row-desc local-ai-steps">
+                <li><a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama'yı</a> kur.</li>
+                <li>Komut İstemi'nde modeli indir (yaklaşık 3,4 GB): <code>ollama pull gemma3:4b</code></li>
+                <li>Bu eklentiye izin ver: <code id="local-ai-origin"></code></li>
+                <li>Görev çubuğundaki Ollama simgesinden çıkıp Ollama'yı yeniden aç, sonra “Dene ve aç”a bas.</li>
+              </ol>
+            </div>
           </div>
             <div class="duo-demo"><div data-demo="ai"></div></div>
           </div>

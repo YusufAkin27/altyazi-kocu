@@ -5,41 +5,13 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const vm = require("node:vm");
 
-const KEY = "test-key-0123456789abcdef";
-
 const read = (path) => readFileSync(require.resolve(path), "utf8");
 const json = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
-const answer = (lines, lang = "en") => json(200, { choices: [{ message: { content: JSON.stringify({ lang, lines }) } }] });
+const answer = (lines, lang = "en") => json(200, { message: { content: JSON.stringify({ lang, lines }) } });
 
-// Yalnızca tek anahtarlık kasanın kullandığı kadar IndexedDB.
-function fakeIndexedDb(kv) {
-  const later = (fn) => setImmediate(fn);
-  return {
-    open() {
-      const open = {};
-      open.result = {
-        close() {},
-        transaction() {
-          const tx = {};
-          later(() => tx.oncomplete());
-          const objectStore = () => ({
-            get: (k) => ({ result: kv.get(k) }),
-            put: (v, k) => { kv.set(k, v); return {}; },
-            delete: (k) => { kv.delete(k); return {}; }
-          });
-          return Object.assign(tx, { objectStore });
-        }
-      };
-      later(() => open.onsuccess());
-      return open;
-    }
-  };
-}
-
-function worker({ gemini, key = KEY, engine = "ai" }) {
-  const db = { settings: { translationEngine: engine } };
-  const kv = new Map(key ? [["key", key]] : []);
-  const calls = { gemini: [], google: 0 };
+function worker({ chat, models = ["gemma3:4b"], tags, fast = false }) {
+  const db = { settings: { translationEngine: "ai" } };
+  const calls = { chat: [], google: 0 };
   let receive;
   const context = vm.createContext({
     chrome: {
@@ -52,84 +24,88 @@ function worker({ gemini, key = KEY, engine = "ai" }) {
         local: { async get() { return structuredClone(db); }, async set(c) { Object.assign(db, structuredClone(c)); } }
       }
     },
-    indexedDB: fakeIndexedDb(kv), console, URL, setTimeout, clearTimeout, AbortSignal,
+    console, URL, clearTimeout, AbortSignal, AbortController,
+    // fast: bekleme süreleri testte 100 kat kısalır
+    setTimeout: (fn, ms) => setTimeout(fn, fast ? ms / 100 : ms).unref(),
     async fetch(url, init) {
-      if (!url.startsWith("https://generativelanguage.googleapis.com/")) {
+      if (url.startsWith("https://translate.googleapis.com/")) {
         calls.google++;
         return json(200, [[["google:" + new URL(url).searchParams.get("q")]], null, "en"]);
       }
+      assert.ok(url.startsWith("http://127.0.0.1:11434/"));
+      if (url.endsWith("/api/tags")) return tags ? tags() : json(200, { models: models.map((name) => ({ name })) });
       const body = JSON.parse(init.body);
-      calls.gemini.push({ body, input: JSON.parse(body.messages[1].content), auth: init.headers.Authorization });
-      return gemini(body, calls.gemini.length);
+      calls.chat.push({ body, input: JSON.parse(body.messages[1].content) });
+      return chat(body, calls.chat.length);
     }
   });
   vm.runInContext(read("../src/background/ai-translate.js"), context);
   vm.runInContext(read("../src/background/service-worker.js"), context);
   const send = (msg, sender = {}) => new Promise((resolve) => receive(msg, { id: "test", ...sender }, resolve));
-  return { send, calls, kv, db };
+  return { send, calls, db };
 }
 
+const page = { url: "chrome-extension://test/src/settings/settings.html" };
 const batch = {
   type: "translateBatch", from: "en", to: "tr", title: "Pilot",
   before: ["Where were you?"], lines: ["If you had told me the truth,", "I would have helped you."], after: ["Too late."]
 };
 const good = () => answer([{ n: 2, t: "sana yardım ederdim." }, { n: 1, t: "Bana gerçeği söyleseydin" }]);
 
-test("Satırlar bağlamla tek istekte gider, numaraya göre eşlenir ve önbelleğe girer", async () => {
-  const { send, calls } = worker({ gemini: good });
+test("Satırlar bağlamla tek istekte yerel modele gider, numaraya göre eşlenir ve önbelleğe girer", async () => {
+  const { send, calls } = worker({ chat: good });
   const res = await send(batch);
   assert.deepEqual([...res.items.map((i) => i.translation)], ["Bana gerçeği söyleseydin", "sana yardım ederdim."]);
   assert.equal(res.items[0].engine, "ai");
   assert.equal(res.notice, "");
-  assert.deepEqual(calls.gemini[0].input.before, batch.before);
-  assert.deepEqual(calls.gemini[0].input.after, batch.after);
-  assert.equal(calls.gemini[0].auth, `Bearer ${KEY}`);
+  assert.equal(calls.chat[0].body.model, "gemma3:4b");
+  assert.deepEqual(calls.chat[0].input.before, batch.before);
+  assert.deepEqual(calls.chat[0].input.after, batch.after);
   await send(batch);
-  assert.equal(calls.gemini.length, 1);
+  assert.equal(calls.chat.length, 1);
   assert.equal(calls.google, 0);
 });
 
 test("AI'nin atladığı satır Google ile tamamlanır", async () => {
-  const { send } = worker({ gemini: () => answer([{ n: 1, t: "Bana gerçeği söyleseydin" }]) });
+  const { send } = worker({ chat: () => answer([{ n: 1, t: "Bana gerçeği söyleseydin" }]) });
   const res = await send(batch);
   assert.deepEqual([...res.items.map((i) => i.engine)], ["ai", "google"]);
 });
 
-test("Anahtar yoksa Gemini'ye gidilmez, Google kullanılır", async () => {
-  const { send, calls } = worker({ gemini: good, key: "" });
-  const res = await send(batch);
-  assert.equal(res.notice, "ai-no-key");
-  assert.equal(res.items[0].translation, "google:If you had told me the truth,");
-  assert.equal(calls.gemini.length, 0);
+test("Ollama kapalıysa, izin ya da model yoksa nedeni bildirilir ve Google kullanılır", async () => {
+  const cases = [
+    ["ai-offline", { tags: () => { throw new TypeError("Failed to fetch"); } }],
+    ["ai-origin", { tags: () => json(403, {}) }],
+    ["ai-no-model", { models: [] }]
+  ];
+  for (const [code, options] of cases) {
+    const { send, calls } = worker({ chat: good, ...options });
+    const res = await send(batch);
+    assert.equal(res.notice, code);
+    assert.equal(res.items[0].translation, "google:If you had told me the truth,");
+    assert.equal(calls.chat.length, 0);
+    assert.equal((await send({ type: "localAiStatus" }, page)).state, code);
+  }
 });
 
-test("Sınır dolunca Google'a dönülür ve hemen yeniden denenmez", async () => {
-  const { send, calls } = worker({ gemini: () => json(429, {}) });
-  assert.equal((await send(batch)).notice, "ai-quota");
-  assert.equal((await send(batch)).notice, "ai-quota");
-  assert.equal(calls.gemini.length, 1);
+test("Yavaş model ekranı bekletmez; geç biten çeviri sonraki istekte hazırdır", async () => {
+  const { send, calls } = worker({ fast: true, chat: () => new Promise((r) => setTimeout(() => r(good()), 120)) });
+  const first = await send({ ...batch, urgent: true });
+  assert.equal(first.notice, "ai-slow");
+  assert.equal(first.items[0].engine, "google");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await send(batch)).items[0].engine, "ai");
+  assert.equal(calls.chat.length, 1);
 });
 
-test("Model reasoning_effort'u reddederse onsuz yeniden denenir", async () => {
-  const { send, calls } = worker({ gemini: (body) => (body.reasoning_effort ? json(400, { error: "bad field" }) : good()) });
-  const res = await send(batch);
-  assert.equal(res.items[1].engine, "ai");
-  assert.equal(calls.gemini.length, 2);
-});
-
-test("Anahtar yalnızca eklenti sayfasından, denendikten sonra kaydedilir ve depoya sızmaz", async () => {
-  const page = { url: "chrome-extension://test/src/settings/settings.html" };
-  let ok = false;
-  const { send, kv, db } = worker({ key: "", gemini: () => (ok ? good() : json(400, { error: "API key not valid" })) });
-  assert.equal((await send({ type: "aiKeySet", key: KEY }, { url: "https://example.com/" })).ok, false);
-  assert.equal((await send({ type: "aiKeySet", key: KEY }, page)).code, "ai-bad-key");
-  assert.equal(kv.size, 0);
-  ok = true;
-  assert.equal((await send({ type: "aiKeySet", key: KEY }, page)).ok, true);
-  assert.deepEqual({ ...(await send({ type: "aiKeyStatus" }, page)) }, { ok: true, hasKey: true });
-  assert.equal(JSON.stringify(db).includes(KEY), false);
-  await send({ type: "aiKeyClear" }, page);
-  assert.equal(kv.size, 0);
+test("Model yalnızca eklenti sayfasından ve kurulu olanlardan seçilir", async () => {
+  const { send, calls } = worker({ chat: good, models: ["nomic-embed-text", "gemma3:4b", "qwen3.5:4b"] });
+  assert.deepEqual([...(await send({ type: "localAiStatus" }, page)).models], ["gemma3:4b", "qwen3.5:4b"]);
+  assert.equal((await send({ type: "localAiModel", model: "qwen3.5:4b" }, { url: "https://example.com/" })).ok, false);
+  assert.equal((await send({ type: "localAiModel", model: "yok" }, page)).code, "ai-no-model");
+  assert.equal((await send({ type: "localAiModel", model: "qwen3.5:4b" }, page)).ok, true);
+  await send(batch);
+  assert.equal(calls.chat[0].body.model, "qwen3.5:4b");
 });
 
 test("Öbek cümle sonuna kadar uzar, harfsiz satırı atlar ve hazır satırda durur", () => {

@@ -17,7 +17,7 @@
   } catch (err) {
     console.warn(LOG, "AI çeviri modülü yüklenemedi", err);
   }
-  const cloudAi = globalThis.AKAiTranslate?.create() ?? null;
+  const localAi = globalThis.AKAiTranslate?.create() ?? null;
 
   const DEFAULT_SETTINGS = {
     enabled: true,
@@ -563,10 +563,13 @@
     }
   }
 
-  // ---------------------------------------------------------------- bulut AI çevirisi (toplu)
+  // ---------------------------------------------------------------- yerel AI çevirisi (toplu)
 
   const BATCH_LINES = 20;
   const BATCH_CONTEXT = 8;
+  // Yerel model bu sürede yetişmezse satır Google ile gösterilir; AI işi sürer ve önbelleğe yazılır.
+  const AI_URGENT_WAIT_MS = 4000;
+  const AI_PREFETCH_WAIT_MS = 20000;
 
   function textList(value, max) {
     if (!Array.isArray(value)) return [];
@@ -593,16 +596,22 @@
     let notice = "";
     if (useAi && results.some((r) => !r)) {
       try {
-        if (!cloudAi) throw fail("AI çeviri modülü yok", "ai-failed");
-        const { translations, lang } = await cloudAi.translate({
+        if (!localAi) throw fail("AI çeviri modülü yok", "ai-failed");
+        const urgent = msg.urgent === true;
+        const job = localAi.translate({
           lines, before, after, from, to, title: str(msg.title, LIMITS.title)
+        }, urgent).then(({ translations, lang }) => {
+          const detectedLang = from === "auto" ? langCode(lang, "") : from;
+          return translations.map((translation, i) => {
+            if (!translation) return null;
+            const result = { translation, detectedLang, alternatives: [], definitions: [], examples: [], engine: "ai" };
+            cacheSet(keys[i], result);
+            return result;
+          });
         });
-        const detectedLang = from === "auto" ? langCode(lang, "") : from;
-        translations.forEach((translation, i) => {
-          if (!translation) return;
-          results[i] = { translation, detectedLang, alternatives: [], definitions: [], examples: [], engine: "ai" };
-          cacheSet(keys[i], results[i]);
-        });
+        const wait = urgent ? AI_URGENT_WAIT_MS : AI_PREFETCH_WAIT_MS;
+        const fresh = await withTimeout(job, wait, () => fail("Yerel AI gecikti", "ai-slow"));
+        fresh.forEach((result, i) => { results[i] = result ?? results[i]; });
       } catch (err) {
         notice = err?.code ?? "ai-failed";
       }
@@ -618,9 +627,9 @@
     return { items, notice };
   }
 
-  async function aiKey(run) {
-    if (!cloudAi) throw fail("AI çeviri modülü yüklenemedi", "ai-failed");
-    return run(cloudAi);
+  async function withLocalAi(run) {
+    if (!localAi) throw fail("AI çeviri modülü yüklenemedi", "ai-failed");
+    return run(localAi);
   }
 
   // ---------------------------------------------------------------- kalıcı önbellekler
@@ -1010,7 +1019,7 @@
       ...(isPlainObject(stored) ? stored : {}),
       aiEnabled: aiOk
     };
-    // Kullanıcının seçtiği bulut AI çevirisini cihaz içi kurulum değiştirmez.
+    // Kullanıcının seçtiği yerel AI (Ollama) çevirisini cihaz içi kurulum değiştirmez.
     const keepAi = settings.translationEngine === "ai";
     if (!keepAi) settings.translationEngine = result.engine;
     settingsPromise = Promise.resolve(settings);
@@ -1031,7 +1040,7 @@
     const stalled = translator === "stalled" || model === "stalled";
     const failed = msg.timedOut === true || stalled || !usable;
     const summary = [
-      `Çeviri: ${keepAi ? "AI (Gemini)" : deviceOk ? `cihaz içi (${showMs(translatorMs)})` : "Google"}.`,
+      `Çeviri: ${keepAi ? "yerel AI (Ollama)" : deviceOk ? `cihaz içi (${showMs(translatorMs)})` : "Google"}.`,
       `AI açıklaması: ${aiOk ? `açık (${showMs(promptWarmMs)})` : "kapalı"}.`
     ].join(" ");
     let message = summary;
@@ -1548,9 +1557,13 @@
       return { translation, detectedLang, engine };
     },
     translateBatch,
-    aiKeyStatus: () => aiKey((ai) => ai.status()),
-    aiKeySet: (msg) => aiKey((ai) => ai.setKey(msg.key)),
-    aiKeyClear: () => aiKey((ai) => ai.clearKey()),
+    localAiStatus: () => withLocalAi((ai) => ai.status()),
+    localAiTest: () => withLocalAi((ai) => ai.test()),
+    localAiModel: (msg) => withLocalAi(async (ai) => {
+      const res = await ai.setModel(msg.model);
+      for (const key of [...cache.keys()]) if (key.startsWith("t|ai|")) cache.delete(key);
+      return res;
+    }),
     lookup,
     aiWord,
     aiWarm,
@@ -1585,7 +1598,7 @@
     }
   }
 
-  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics", "aiKeyStatus", "aiKeySet", "aiKeyClear"];
+  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics", "localAiStatus", "localAiTest", "localAiModel"];
 
   function isExtensionPage(sender) {
     return typeof sender?.url === "string" && sender.url.startsWith(chrome.runtime.getURL(""));
