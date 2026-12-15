@@ -8,14 +8,11 @@ Dizi ve film izlerken dil öğrenmek için bir Chrome eklentisi. Netflix'te ve a
 - Kaydettiğin kelimeleri **Çalış** bölümündeki kısa oyunlarla (kartlar, eşleştirme, çoktan seçmeli, yazma, boşluk doldurma, dinleme) ve aralıklı tekrarla öğrenmeni sağlar.
 - İstersen bilgisayarında çalışan (cihaz içi) AI ile kelime açıklaması ve çeviri yapar.
 
-## 1.3.0 ile gelenler
+## 1.4.0 ile gelenler
 
 - **Yerel AI çevirisi (Ollama):** Altyazıyı bu bilgisayarda çalışan bir model çevirir; anahtar ya da ücret gerekmez. Satırlar tek tek değil, önceki ve sonraki repliklerle birlikte çevrilir: birkaç satıra bölünmüş cümle önce bütün olarak anlaşılır, sonra satırlara dağıtılır. Kelimeyi kaydederken saklanan cümle çevirisi de aynı çeviridir.
-- Kurulum (Windows):
-  1. [Ollama](https://ollama.com/download)'yı kur.
-  2. Modeli indir (yaklaşık 3,4 GB): `ollama pull gemma3:4b`
-  3. Eklentiye izin ver. Eklenti kimliğini içeren hazır komut **Ayarlar > AI ve çeviri** bölümünde yazar: `setx OLLAMA_ORIGINS "chrome-extension://<eklenti kimliği>"`
-  4. Ollama'yı yeniden başlat ve aynı bölümde **Dene ve aç**'a bas. Ollama'da kurulu başka bir modeli de oradan seçebilirsin.
+- Kurulum: **Ayarlar > AI ve çeviri** bölümünde **Kur**'a bas. Eklenti Ollama'nın kurulum dosyasını (yaklaşık 2 GB) indirtir; inen dosyayı açıp kurulumu onayla (Chrome, eklentilerin program çalıştırmasına izin vermez). Ollama açılınca eklenti bunu kendisi algılar, modeli (`gemma3:4b`, yaklaşık 3,4 GB) indirir, dener ve yerel AI çevirisini açar. Ollama'da kurulu başka bir modeli aynı yerden seçebilirsin.
+- `declarativeNetRequestWithHostAccess` izni, yalnızca eklentinin yerel Ollama'ya gönderdiği isteklerden `Origin` başlığını kaldırmak için kullanılır; böylece elle `OLLAMA_ORIGINS` ayarlamak gerekmez.
 - Ekrandaki satır 4 saniyede yetişmezse ya da Ollama çalışmıyorsa o satır Google ile çevrilir. 1.2.0'daki Gemini API seçeneği kaldırıldı.
 
 ## 1.1.0 ile gelenler

@@ -30,8 +30,8 @@
 
   const MESSAGES = {
     "ai-offline": "Ollama çalışmıyor. Kurulu değilse kur, kuruluysa başlat.",
-    "ai-origin": "Ollama bu eklentiye izin vermiyor. İzin komutunu çalıştırıp Ollama'yı yeniden başlat.",
-    "ai-no-model": "Ollama'da çeviri modeli yok. Model komutunu çalıştır.",
+    "ai-origin": "Ollama bu eklentinin isteğini reddetti. Ollama'yı ve Chrome'u güncelleyip yeniden dene.",
+    "ai-no-model": "Ollama'da çeviri modeli yok. Ayarlar'dan “Kur”a bas.",
     "ai-busy": "Çeviri isteği yenisiyle değiştirildi",
     "ai-failed": "Yerel AI yanıt vermedi ya da yanıtı kullanılamadı"
   };
@@ -65,13 +65,38 @@
     return err;
   }
 
+  // Ollama, tanımadığı "Origin" başlığını reddeder ve izin için sistem değişkeni ister. Kullanıcı bunu
+  // elle yapmasın diye başlık kaldırılır: yalnızca bu eklentinin, yalnızca yerel Ollama'ya istekleri.
+  async function allowOrigin() {
+    const dnr = chrome.declarativeNetRequest;
+    if (!dnr?.updateSessionRules) return;
+    await dnr.updateSessionRules({
+      removeRuleIds: [1],
+      addRules: [{
+        id: 1,
+        action: { type: "modifyHeaders", requestHeaders: [{ header: "origin", operation: "remove" }] },
+        condition: {
+          urlFilter: `|${BASE}/`,
+          initiatorDomains: [chrome.runtime.id],
+          resourceTypes: ["xmlhttprequest"]
+        }
+      }]
+    });
+  }
+
   function create() {
+    let allowed = null;
     const running = new Set();
     let modelPromise = null;
     let blocked = null; // { code, until }
     let warmAt = 0;
 
     async function call(path, body, signal) {
+      allowed ??= allowOrigin().catch((err) => {
+        allowed = null;
+        console.warn("[Altyazı Koçu]", err);
+      });
+      await allowed;
       let res;
       try {
         res = await fetch(BASE + path, {
@@ -176,7 +201,7 @@
       try {
         const models = await installed();
         const model = await choose(models);
-        return { state: model ? "ready" : "ai-no-model", models, model };
+        return { state: model ? "ready" : "ai-no-model", models, model, pull: DEFAULT_MODEL, base: BASE };
       } catch (err) {
         return { state: err?.code ?? "ai-failed", models: [], model: "" };
       }

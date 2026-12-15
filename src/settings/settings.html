@@ -481,20 +481,19 @@
             <div class="row row-static row--wide">
               <span class="row-text">
                 <span><span class="row-label">Yerel AI (Ollama)</span> <span id="local-ai-state" class="badge" aria-live="polite">Denetleniyor</span></span>
-                <span class="row-desc">Altyazıyı bu bilgisayarda çalışan bir model çevirir; anahtar ya da ücret gerekmez. Model yetişemezse o satır Google ile çevrilir.</span>
+                <span class="row-desc">Altyazıyı bu bilgisayarda çalışan bir model çevirir; anahtar ya da ücret gerekmez. “Kur” önce Ollama'yı (yaklaşık 2 GB), sonra modeli (yaklaşık 3,4 GB) indirir. Model yetişemezse o satır Google ile çevrilir.</span>
               </span>
               <span class="row-control">
                 <select id="local-ai-model" class="select" aria-label="Yerel AI modeli" hidden></select>
-                <button type="button" id="local-ai-test" class="btn">Dene ve aç</button>
+                <button type="button" id="local-ai-cancel" class="btn btn-ghost" hidden>Vazgeç</button>
+                <button type="button" id="local-ai-setup" class="btn" disabled>Kur</button>
               </span>
             </div>
-            <div class="row row-static" id="local-ai-steps" hidden>
-              <ol class="row-desc local-ai-steps">
-                <li><a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama'yı</a> kur.</li>
-                <li>Komut İstemi'nde modeli indir (yaklaşık 3,4 GB): <code>ollama pull gemma3:4b</code></li>
-                <li>Bu eklentiye izin ver: <code id="local-ai-origin"></code></li>
-                <li>Görev çubuğundaki Ollama simgesinden çıkıp Ollama'yı yeniden aç, sonra “Dene ve aç”a bas.</li>
-              </ol>
+            <div class="row row-static" id="local-ai-progress" hidden>
+              <div class="row-text">
+                <p class="row-desc" id="local-ai-note" aria-live="polite"></p>
+                <div class="meter" id="local-ai-meter" aria-hidden="true" hidden><div class="meter-fill" id="local-ai-fill"></div></div>
+              </div>
             </div>
           </div>
             <div class="duo-demo"><div data-demo="ai"></div></div>

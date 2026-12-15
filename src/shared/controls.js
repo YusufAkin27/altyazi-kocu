@@ -583,7 +583,14 @@
     }
     select.value = localAi?.model ?? "";
     select.hidden = !ready;
-    $("local-ai-steps").hidden = localAi == null || ready;
+    const btn = $("local-ai-setup");
+    btn.disabled = setup.running || localAi == null;
+    btn.textContent = setup.running ? "Kuruluyor" : ready ? "Dene ve aç" : "Kur";
+    $("local-ai-cancel").hidden = !setup.running;
+    $("local-ai-progress").hidden = !setup.text;
+    $("local-ai-note").textContent = setup.text;
+    $("local-ai-meter").hidden = setup.part == null;
+    $("local-ai-fill").style.width = `${Math.round((setup.part ?? 0) * 100)}%`;
   }
 
   async function checkLocalAi() {
@@ -595,25 +602,97 @@
     renderAi();
   }
 
-  function bindLocalAi() {
-    const btn = $("local-ai-test");
-    if (!btn) return;
-    // İzin yalnızca bu eklentiye verilir, bütün eklentilere değil.
-    $("local-ai-origin").textContent = `setx OLLAMA_ORIGINS "${chrome.runtime.getURL("").replace(/\/$/, "")}"`;
-    btn.addEventListener("click", async () => {
-      btn.disabled = true;
-      btn.textContent = "Deneniyor";
-      try {
-        const res = await AK.send({ type: "localAiTest" });
-        await AK.patchSettings({ translationEngine: "ai" });
-        AK.toast(`Yerel AI açıldı (${AK.fmtMs(res.ms)}). Deneme: “${AK.str(res.sample)}”`);
-      } catch (err) {
-        AK.fail(err);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Dene ve aç";
-        checkLocalAi();
+  // Kurulum: Ollama'yı indirt → açılmasını bekle → modeli indir → dene ve aç. Eklenti program
+  // çalıştıramadığı için inen dosyayı kullanıcı açar; kalan adımlar kendiliğinden sürer.
+  const OLLAMA_SETUP = "https://ollama.com/download/OllamaSetup.exe";
+  const OLLAMA_PAGE = "https://ollama.com/download";
+  const setup = { running: false, text: "", part: null, controller: null };
+
+  function showSetup(text, part = null) {
+    setup.text = text;
+    setup.part = part;
+    renderLocalAi();
+  }
+
+  async function waitForOllama(signal) {
+    const windows = /windows/i.test(navigator.userAgentData?.platform ?? navigator.userAgent);
+    window.open(windows ? OLLAMA_SETUP : OLLAMA_PAGE, "_blank", "noopener");
+    showSetup(windows
+      ? "Ollama iniyor. İnince OllamaSetup.exe dosyasını aç ve Install'a bas. Kurulum bitince burası kendiliğinden devam eder. Zaten kuruluysa Ollama'yı başlatman yeterli."
+      : "Açılan sayfadan Ollama'yı indirip kur. Kurulum bitince burası kendiliğinden devam eder. Zaten kuruluysa Ollama'yı başlatman yeterli.");
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      signal.throwIfAborted();
+      await checkLocalAi();
+      if (localAi.state !== "ai-offline") return;
+    }
+  }
+
+  // İndirme yarıda kalırsa Ollama bir sonraki denemede kaldığı yerden sürdürür.
+  async function pullModel(signal) {
+    const res = await fetch(`${localAi.base}/api/pull`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: localAi.pull, stream: true }),
+      signal
+    });
+    if (!res.ok || !res.body) throw new Error("Model indirilemedi.");
+    const layers = new Map();
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "";
+    let done = false;
+    for (;;) {
+      const chunk = await reader.read();
+      const rows = (rest + (chunk.value ?? "")).split("\n");
+      rest = chunk.done ? "" : rows.pop();
+      for (const row of rows) {
+        if (!row.trim()) continue;
+        const info = JSON.parse(row);
+        if (info.error) throw new Error(`Model indirilemedi: ${AK.str(info.error).slice(0, 200)}`);
+        if (info.status === "success") done = true;
+        if (info.digest && info.total) layers.set(info.digest, [info.completed ?? 0, info.total]);
       }
+      const [got, total] = [...layers.values()].reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
+      const gb = (n) => (n / 1e9).toFixed(1).replace(".", ",");
+      showSetup(total
+        ? `Model iniyor: ${gb(got)} / ${gb(total)} GB. Bu sekmeyi açık tut.`
+        : "Model indirmesi başlıyor. Bu sekmeyi açık tut.", total ? got / total : 0);
+      if (chunk.done) break;
+    }
+    if (!done) throw new Error("Model indirmesi yarıda kaldı. “Kur”a basınca kaldığı yerden sürer.");
+  }
+
+  async function setupLocalAi() {
+    if (setup.running) return;
+    setup.running = true;
+    setup.controller = new AbortController();
+    const { signal } = setup.controller;
+    try {
+      await checkLocalAi();
+      if (localAi.state === "ai-offline") await waitForOllama(signal);
+      if (localAi.state === "ai-no-model") {
+        await pullModel(signal);
+        await checkLocalAi();
+      }
+      showSetup("Model deneniyor. İlk açılış biraz sürebilir.");
+      const res = await AK.send({ type: "localAiTest" });
+      signal.throwIfAborted();
+      await AK.patchSettings({ translationEngine: "ai" });
+      showSetup(`Yerel AI açık. Deneme (${AK.fmtMs(res.ms)}): “${AK.str(res.sample)}”`);
+    } catch (err) {
+      showSetup(signal.aborted ? "" : err?.message || "Kurulum tamamlanamadı.");
+    } finally {
+      setup.running = false;
+      checkLocalAi();
+    }
+  }
+
+  function bindLocalAi() {
+    if (!$("local-ai-setup")) return;
+    $("local-ai-setup").addEventListener("click", setupLocalAi);
+    $("local-ai-cancel").addEventListener("click", () => {
+      setup.controller?.abort();
+      showSetup("");
     });
     $("local-ai-model").addEventListener("change", async (e) => {
       try {
