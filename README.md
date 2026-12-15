@@ -8,6 +8,11 @@ Dizi ve film izlerken dil öğrenmek için bir Chrome eklentisi. Netflix'te ve a
 - Kaydettiğin kelimeleri **Çalış** bölümündeki kısa oyunlarla (kartlar, eşleştirme, çoktan seçmeli, yazma, boşluk doldurma, dinleme) ve aralıklı tekrarla öğrenmeni sağlar.
 - İstersen bilgisayarında çalışan (cihaz içi) AI ile kelime açıklaması ve çeviri yapar.
 
+## 1.2.0 ile gelenler
+
+- **AI (Gemini) çevirisi:** Altyazı satırları tek tek değil, önceki ve sonraki repliklerle birlikte çevrilir. Birkaç satıra bölünmüş cümle önce bütün olarak anlaşılır, sonra satırlara dağıtılır; deyimler ve günlük konuşma doğal karşılığıyla verilir. Kelimeyi kaydederken saklanan cümle çevirisi de aynı çeviridir.
+- Açmak için: [Google AI Studio](https://aistudio.google.com/apikey)'dan bir Gemini anahtarı al, **Ayarlar > AI ve çeviri** bölümüne yapıştırıp **Dene ve kaydet**'e bas. Anahtar yoksa, sınır dolduysa ya da AI yanıt vermezse Google çevirisi kullanılır.
+
 ## 1.1.0 ile gelenler
 
 - Eklenti penceresinde günlük hedefini ve bekleyen tekrarları gör. **Mini tur** en fazla beş kelimeyle başlar.
@@ -154,11 +159,12 @@ Bir kelimeye bir kez bakıldıysa sonucu (çeviri, tanım, örnekler ve AI açı
 
 - Çeviri için Google Translate'in **resmi olmayan, anahtarsız genel ucu** (`translate.googleapis.com`) kullanılır. Bu uç için bir hizmet garantisi yoktur; yavaşlayabilir, istekleri sınırlayabilir ya da tamamen kapanabilir.
 - **Çevrilen altyazı cümleleri ve baktığın kelimeler çeviri için bu servise gönderilir.** Hesap eşitlemesinde gönderilen veriler aşağıda açıklanmıştır.
+- Çeviri motoru olarak "AI (Gemini)" seçiliyse altyazı satırları, çevrelerindeki replikler ve dizi/film adı kendi anahtarınla Gemini API'sine gönderilir. Google, ücretsiz planda bu içeriği ürünlerini geliştirmek için kullanabilir. Anahtar yalnızca bu tarayıcıda, eklentinin kendi veritabanında durur; hesabınla eşitlenmez. Kelime kartındaki sözlük sorguları yine Google Translate'e gider.
 - Çeviri motoru olarak "Cihaz içi" seçiliyse ve dil paketi hazırsa cümleler bilgisayarında çevrilir. Yine de şu durumlarda Google'a istek gider: altyazının dili henüz algılanmamışken, cihaz içi çeviri geciktiğinde ya da hata verdiğinde ve kelime kartındaki sözlük sorgularında. AI'nin ürettiği açıklama ve örnekler de aynı çeviri hattıyla hedef dile çevrilir.
 - Ayarların, kelime defterin, çalışma istatistiklerin (son 60 gün) ve önbellek kendi tarayıcında (`chrome.storage.local`) saklanır. Yedek almak için defterden ya da Ayarlar > Veri'den JSON dışa aktar.
 - Seslendirme (dinle düğmeleri, Dinleme oyunu) tarayıcının ve işletim sisteminin yerleşik seslerini kullanır.
 - Eklenti altyazıyı bulabilmek için tüm sitelerde çalışma izni ister.
-- Geliştiriciler için: çeviri sağlayıcısı `src/background/service-worker.js` içindeki `translateText()` fonksiyonunun arkasındadır; başka bir servise geçmek için orayı değiştirmek yeterlidir.
+- Geliştiriciler için: çeviri sağlayıcısı `src/background/service-worker.js` içindeki `translateText()` fonksiyonunun, AI çevirisi `src/background/ai-translate.js` dosyasının arkasındadır.
 
 ## Hesap ve eşitleme
 

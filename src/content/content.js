@@ -96,6 +96,9 @@
   const HOUSEKEEP_MS = 1000;
   const PREFETCH_AHEAD = 4;
   const PREFETCH_AHEAD_DEVICE = 2;
+  const PREFETCH_AHEAD_AI = 8;    // bu kadar ilerideki satır çevrilmemişse sıradaki öbek istenir
+  const AI_BLOCK = 12;
+  const AI_BLOCK_NOW = 6;         // ekrandaki satır bekliyorken küçük öbek: yanıt daha çabuk gelir
   const AUTO_SAVE_WAIT_MS = 2500; // sol tıkla eklemede lookup bu kadar beklenir
   const TRANSLATE_DWELL_MS = 150; // hızlı A/D geçişinde ara cümleler için istek gitmesin
 
@@ -283,6 +286,26 @@
       return -1;
     }
 
+    // Birlikte çevrilecek ardışık satırlar: `size` satır, son cümle yarım kalmasın diye en çok 4 fazlası.
+    // has(k) → satır zaten çevrilmiş ya da isteniyor; öbek orada biter.
+    function aiBlock(cues, from, size, has) {
+      const textAt = (k) => flat(cues[k].text);
+      const indexes = [];
+      let k = from;
+      while (k < cues.length && indexes.length < size + 4 && !has(k)) {
+        const text = textAt(k);
+        if (hasLetters(text)) indexes.push(k);
+        k++;
+        if (indexes.length >= size && /[.!?…。！？]["'”’»)\]]*$/.test(text)) break;
+      }
+      const context = (a, b) => {
+        const out = [];
+        for (let n = Math.max(0, a); n < Math.min(cues.length, b); n++) if (hasLetters(textAt(n))) out.push(textAt(n));
+        return out;
+      };
+      return { indexes, lines: indexes.map(textAt), before: context(from - 5, from), after: context(k, k + 3) };
+    }
+
     function cuesNear(cues, ms, tol) {
       const out = [];
       const i = findLastStartedIndex(cues, ms + tol);
@@ -432,7 +455,7 @@
     return {
       normalizeWordId, normalizeForMatch, textsMatch, cleanText, stripCueTags, flat, hasLetters, sameLang,
       tokenize, findLastStartedIndex, findCueIndexAt, currentCueIndex, navTarget, cueKey, sameCue,
-      indexOfCue, cuesNear, matchTracks, buildCueList, looksLikeSubtitles, pausePoint, autoPauseStep,
+      indexOfCue, aiBlock, cuesNear, matchTracks, buildCueList, looksLikeSubtitles, pausePoint, autoPauseStep,
       historyAdd, historyClose, wordState, newWordsIn, clampNum, hexColor
     };
   })();
@@ -502,7 +525,7 @@
     nativeFallback: false,  // overlay çizilemiyor (tam ekran öğesi video)
     lastHousekeep: -1e9,
 
-    tr: { cache: new Map(), fails: 0, toasted: false },
+    tr: { cache: new Map(), fails: 0, toasted: false, notices: new Set() },
     frames: { children: new Map(), lastReported: null },
     timers: { hk: 0, scan: 0, deep: 0, diag: 0, tr: 0, evalT: 0, domRead: 0, toast: 0, wake: 0, beat: 0, raf: 0, posRaf: 0 },
     videoObserver: null,
@@ -668,6 +691,10 @@
     }
     startRun();
 
+    if (prev.translationEngine !== next.translationEngine) {
+      S.tr.cache.clear();
+      S.tr.notices.clear();
+    }
     if (prev.targetLang !== next.targetLang) {
       S.tr.cache.clear();
       S.tr.fails = 0;
@@ -2146,13 +2173,82 @@
    * 10. Çeviri
    * ════════════════════════════════════════════════════════════════════ */
 
-  function translationFor(text) {
-    const sentence = Pure.flat(text);
+  const usesAi = () => S.settings.translationEngine === "ai";
+
+  // AI çevirisi bağlama bağlıdır: aynı replik ("Right.") farklı yerlerde ayrı ayrı saklanır.
+  function trKey(cue) {
+    const base = S.settings.targetLang + "|" + Pure.flat(cue.text);
+    if (!usesAi() || S.src.kind !== "cue") return base;
+    const i = Pure.indexOfCue(S.src.cues, cue);
+    return i > 0 ? base + "|" + Pure.flat(S.src.cues[i - 1].text) : base;
+  }
+
+  const usable = (entry) => !!entry && !(entry.state === "error" && Date.now() - entry.at > 8000);
+
+  function storeEntry(key, entry) {
+    S.tr.cache.set(key, entry);
+    if (S.tr.cache.size > 1500) S.tr.cache.delete(S.tr.cache.keys().next().value);
+  }
+
+  const AI_NOTICES = {
+    "ai-no-key": "AI çevirisi için Ayarlar'dan Gemini anahtarı gir; şimdilik Google kullanılıyor",
+    "ai-bad-key": "Gemini anahtarı geçersiz; Google çevirisi kullanılıyor",
+    "ai-quota": "Gemini sınırı doldu; bir süre Google çevirisi kullanılıyor",
+    "ai-failed": "AI çevirisi yanıt vermedi; Google çevirisi kullanılıyor"
+  };
+
+  // cues[from]'dan başlayan öbeği tek istekle çevirtir; her satır kendi kaydına yazılır.
+  function requestAiBlock(cues, from, size) {
+    const block = Pure.aiBlock(cues, from, size, (k) => usable(S.tr.cache.get(trKey(cues[k]))));
+    if (!block.lines.length) return;
     const lang = S.settings.targetLang;
-    const key = lang + "|" + sentence;
+    const src = fromLang();
+    const request = send({
+      type: "translateBatch", lines: block.lines, before: block.before, after: block.after,
+      title: mediaTitle(), to: lang, from: src
+    });
+    block.lines.forEach((sentence, n) => {
+      const entry = { state: "pending", translation: "", detected: "", at: Date.now(), promise: null, sentence };
+      storeEntry(trKey(cues[block.indexes[n]]), entry);
+      entry.promise = request.then((res) => {
+        const item = res && res.ok && Array.isArray(res.items) ? res.items[n] : null;
+        // Dil oyu öbek başına bir kez verilir.
+        settleEntry(entry, item ? { ok: true, ...item } : null, lang, n === 0 && src === "auto");
+        return entry;
+      });
+    });
+    request.then((res) => {
+      const text = res && res.ok && AI_NOTICES[res.notice];
+      if (!text || S.dead || S.tr.notices.has(res.notice)) return;
+      S.tr.notices.add(res.notice);
+      toast(text);
+    });
+  }
+
+  function requestAiFor(cue) {
+    const known = S.src.kind === "none" ? [] : S.src.cues;
+    const i = S.src.kind === "cue" ? Pure.indexOfCue(known, cue) : -1;
+    if (i >= 0) {
+      requestAiBlock(known, i, AI_BLOCK_NOW);
+      return;
+    }
+    // Sınırlı mod: ilerideki satırlar bilinmez, yalnızca görülmüş olanlar bağlam olur.
+    const seen = known.filter((c) => c.start < cue.start).slice(-5);
+    requestAiBlock([...seen, cue], seen.length, 1);
+  }
+
+  function translationFor(cue) {
+    const sentence = Pure.flat(cue.text);
+    const lang = S.settings.targetLang;
+    const key = trKey(cue);
     const cache = S.tr.cache;
     let entry = cache.get(key);
-    if (entry && !(entry.state === "error" && Date.now() - entry.at > 8000)) return entry;
+    if (usable(entry)) return entry;
+    if (usesAi() && Pure.hasLetters(sentence)) {
+      requestAiFor(cue);
+      entry = cache.get(key);
+      if (usable(entry)) return entry;
+    }
 
     entry = { state: "pending", translation: "", detected: "", at: Date.now(), promise: null, sentence };
     if (!Pure.hasLetters(sentence)) {
@@ -2161,37 +2257,40 @@
       cache.set(key, entry);
       return entry;
     }
-    cache.set(key, entry);
-    if (cache.size > 1500) cache.delete(cache.keys().next().value);
+    storeEntry(key, entry);
 
     const mine = entry;
     const from = fromLang();
     entry.promise = send({ type: "translate", text: sentence, to: lang, from }).then((res) => {
-      if (res && res.ok && typeof res.translation === "string") {
-        mine.state = "done";
-        mine.translation = res.translation;
-        mine.detected = typeof res.detectedLang === "string" ? res.detectedLang : "";
-        if (from === "auto") noteLang(mine.detected);
-        S.tr.fails = 0;
-        S.tr.toasted = false;
-      } else {
-        mine.state = "error";
-        mine.at = Date.now();
-        if (++S.tr.fails >= 3 && !S.tr.toasted) {
-          S.tr.toasted = true;
-          toast("Çeviri şu an yapılamıyor");
-        }
-      }
-      if (!S.dead && S.shown && lang === S.settings.targetLang && Pure.flat(S.shown.text) === sentence) {
-        try {
-          renderTranslation();
-        } catch (err) {
-          report(err);
-        }
-      }
+      settleEntry(mine, res, lang, from === "auto");
       return mine;
     });
     return entry;
+  }
+
+  function settleEntry(mine, res, lang, vote) {
+    if (res && res.ok && typeof res.translation === "string") {
+      mine.state = "done";
+      mine.translation = res.translation;
+      mine.detected = typeof res.detectedLang === "string" ? res.detectedLang : "";
+      if (vote) noteLang(mine.detected);
+      S.tr.fails = 0;
+      S.tr.toasted = false;
+    } else {
+      mine.state = "error";
+      mine.at = Date.now();
+      if (++S.tr.fails >= 3 && !S.tr.toasted) {
+        S.tr.toasted = true;
+        toast("Çeviri şu an yapılamıyor");
+      }
+    }
+    if (!S.dead && S.shown && lang === S.settings.targetLang && Pure.flat(S.shown.text) === mine.sentence) {
+      try {
+        renderTranslation();
+      } catch (err) {
+        report(err);
+      }
+    }
   }
 
   function fromLang() {
@@ -2214,10 +2313,9 @@
   }
 
   // Önbellekteki (ya da süren) çeviri; istek başlatmaz.
-  function peekTranslation(text) {
-    const entry = S.tr.cache.get(S.settings.targetLang + "|" + Pure.flat(text));
-    if (!entry || (entry.state === "error" && Date.now() - entry.at > 8000)) return null;
-    return entry;
+  function peekTranslation(cue) {
+    const entry = S.tr.cache.get(trKey(cue));
+    return usable(entry) ? entry : null;
   }
 
   // Çeviri isteği, cümle ekranda kısa bir süre kaldıktan sonra gider; önbellektekiler anında görünür.
@@ -2225,7 +2323,7 @@
     clearTimer("tr");
     const cue = S.shown;
     if (!cue || !S.active || !S.settings.showTranslation) return;
-    if (peekTranslation(cue.text)) {
+    if (peekTranslation(cue)) {
       prefetchAhead(cue);
       return;
     }
@@ -2233,7 +2331,7 @@
       guard(() => {
         S.timers.tr = 0;
         if (!Pure.sameCue(S.shown, cue)) return;
-        translationFor(cue.text);
+        translationFor(cue);
         prefetchAhead(cue);
       }),
       TRANSLATE_DWELL_MS
@@ -2247,8 +2345,16 @@
     const cues = S.src.cues;
     const i = Pure.indexOfCue(cues, cue);
     if (i < 0) return;
+    if (usesAi()) {
+      for (let k = i + 1; k <= i + PREFETCH_AHEAD_AI && k < cues.length; k++) {
+        if (!Pure.hasLetters(cues[k].text) || peekTranslation(cues[k])) continue;
+        requestAiBlock(cues, k, AI_BLOCK);
+        break;
+      }
+      return;
+    }
     const ahead = S.settings.translationEngine === "device" ? PREFETCH_AHEAD_DEVICE : PREFETCH_AHEAD;
-    for (let k = 1; k <= ahead && i + k < cues.length; k++) translationFor(cues[i + k].text);
+    for (let k = 1; k <= ahead && i + k < cues.length; k++) translationFor(cues[i + k]);
   }
 
   /* ════════════════════════════════════════════════════════════════════
@@ -2769,7 +2875,7 @@
       row.hidden = true;
       return;
     }
-    const entry = peekTranslation(cue.text);
+    const entry = peekTranslation(cue);
     if (entry && entry.state === "skip") {
       row.hidden = true;
       return;
@@ -3466,7 +3572,7 @@
   }
 
   async function sentenceTranslation(ctx) {
-    const tr = await withTimeout(translationFor(ctx.cue.text).promise, 5000);
+    const tr = await withTimeout(translationFor(ctx.cue).promise, 5000);
     return tr && tr.state === "done" ? tr : null;
   }
 

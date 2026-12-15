@@ -12,6 +12,13 @@
   }
   let cloud = null;
 
+  try {
+    if (typeof importScripts === "function") importScripts("ai-translate.js");
+  } catch (err) {
+    console.warn(LOG, "AI çeviri modülü yüklenemedi", err);
+  }
+  const cloudAi = globalThis.AKAiTranslate?.create() ?? null;
+
   const DEFAULT_SETTINGS = {
     enabled: true,
     targetLang: "tr",
@@ -250,7 +257,7 @@
             alternatives: [],
             definitions: [],
             examples: [],
-            engine: row[3] === "device" ? "device" : "google"
+            engine: ["device", "ai"].includes(row[3]) ? row[3] : "google"
           });
         }
         for (const [key, value] of newer) {
@@ -554,6 +561,66 @@
     } catch {
       return translateText(args);
     }
+  }
+
+  // ---------------------------------------------------------------- bulut AI çevirisi (toplu)
+
+  const BATCH_LINES = 20;
+  const BATCH_CONTEXT = 8;
+
+  function textList(value, max) {
+    if (!Array.isArray(value)) return [];
+    return value.slice(0, max).map((v) => str(v, LIMITS.text)).filter(Boolean);
+  }
+
+  // Ardışık altyazı satırları birlikte çevrilir: bölünmüş cümleler bütün olarak anlaşılsın.
+  // AI'nin çeviremediği satırlar Google ile tamamlanır; nedeni `notice` ile bildirilir.
+  async function translateBatch(msg) {
+    const { to, from } = readLangs(msg);
+    if (!Array.isArray(msg.lines) || !msg.lines.length || msg.lines.length > BATCH_LINES) {
+      throw fail('Geçersiz istek: "lines" hatalı');
+    }
+    const lines = msg.lines.map((text) => readText({ text }, "text", LIMITS.text));
+    const before = textList(msg.before, BATCH_CONTEXT);
+    const after = textList(msg.after, BATCH_CONTEXT);
+    const settings = await getSettings();
+    const useAi = settings.enabled === true && settings.translationEngine === "ai" && baseLang(from) !== baseLang(to);
+    await loadSession();
+
+    // Aynı kısa replik başka sahnede başka anlama gelebilir: anahtar bir önceki satırı da içerir.
+    const keys = lines.map((text, i) => `t|ai|${from}|${to}|${(i ? lines[i - 1] : before.at(-1)) ?? ""}\n${text}`);
+    const results = keys.map((key) => (useAi ? cacheGet(key) : undefined));
+    let notice = "";
+    if (useAi && results.some((r) => !r)) {
+      try {
+        if (!cloudAi) throw fail("AI çeviri modülü yok", "ai-failed");
+        const { translations, lang } = await cloudAi.translate({
+          lines, before, after, from, to, title: str(msg.title, LIMITS.title)
+        });
+        const detectedLang = from === "auto" ? langCode(lang, "") : from;
+        translations.forEach((translation, i) => {
+          if (!translation) return;
+          results[i] = { translation, detectedLang, alternatives: [], definitions: [], examples: [], engine: "ai" };
+          cacheSet(keys[i], results[i]);
+        });
+      } catch (err) {
+        notice = err?.code ?? "ai-failed";
+      }
+    }
+    const items = await Promise.all(lines.map(async (text, i) => {
+      try {
+        const { translation, detectedLang, engine } = results[i] ?? (await routedTranslate({ text, to, from }));
+        return { translation, detectedLang, engine };
+      } catch {
+        return null;
+      }
+    }));
+    return { items, notice };
+  }
+
+  async function aiKey(run) {
+    if (!cloudAi) throw fail("AI çeviri modülü yüklenemedi", "ai-failed");
+    return run(cloudAi);
   }
 
   // ---------------------------------------------------------------- kalıcı önbellekler
@@ -941,9 +1008,11 @@
     const settings = {
       ...DEFAULT_SETTINGS,
       ...(isPlainObject(stored) ? stored : {}),
-      translationEngine: result.engine,
       aiEnabled: aiOk
     };
+    // Kullanıcının seçtiği bulut AI çevirisini cihaz içi kurulum değiştirmez.
+    const keepAi = settings.translationEngine === "ai";
+    if (!keepAi) settings.translationEngine = result.engine;
     settingsPromise = Promise.resolve(settings);
     const patch = { settings };
     if (translatorMs != null || promptWarmMs != null || result.promptColdMs != null) {
@@ -962,7 +1031,7 @@
     const stalled = translator === "stalled" || model === "stalled";
     const failed = msg.timedOut === true || stalled || !usable;
     const summary = [
-      `Çeviri: ${deviceOk ? `cihaz içi (${showMs(translatorMs)})` : "Google"}.`,
+      `Çeviri: ${keepAi ? "AI (Gemini)" : deviceOk ? `cihaz içi (${showMs(translatorMs)})` : "Google"}.`,
       `AI açıklaması: ${aiOk ? `açık (${showMs(promptWarmMs)})` : "kapalı"}.`
     ].join(" ");
     let message = summary;
@@ -1023,9 +1092,9 @@
     const settings = {
       ...DEFAULT_SETTINGS,
       ...(isPlainObject(stored) ? stored : {}),
-      aiEnabled: false,
-      translationEngine: "google"
+      aiEnabled: false
     };
+    if (settings.translationEngine === "device") settings.translationEngine = "google";
     // Bellekteki ayar hemen değişir: bu andan sonra gelen hiçbir istek modele gitmez.
     settingsPromise = Promise.resolve(settings);
     await writeSetup(() => ({ ...SETUP_IDLE }));
@@ -1478,6 +1547,10 @@
       const { translation, detectedLang, engine } = await routedTranslate({ text, ...readLangs(msg) });
       return { translation, detectedLang, engine };
     },
+    translateBatch,
+    aiKeyStatus: () => aiKey((ai) => ai.status()),
+    aiKeySet: (msg) => aiKey((ai) => ai.setKey(msg.key)),
+    aiKeyClear: () => aiKey((ai) => ai.clearKey()),
     lookup,
     aiWord,
     aiWarm,
@@ -1512,7 +1585,7 @@
     }
   }
 
-  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics"];
+  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics", "aiKeyStatus", "aiKeySet", "aiKeyClear"];
 
   function isExtensionPage(sender) {
     return typeof sender?.url === "string" && sender.url.startsWith(chrome.runtime.getURL(""));

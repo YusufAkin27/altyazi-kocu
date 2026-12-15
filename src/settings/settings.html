@@ -440,8 +440,8 @@
         <!-- Cihaz içi AI -->
         <section class="section" id="ai" aria-labelledby="h-ai">
           <div class="section-head">
-            <h2 id="h-ai">Cihaz içi AI</h2>
-            <p>Chrome'un bu bilgisayarda çalışan yerleşik modelleri; isteğe bağlıdır, kurulum ayrı sayfada yapılır.</p>
+            <h2 id="h-ai">AI ve çeviri</h2>
+            <p>Çeviri motorunu seç. Kelime yardımcısı ve çeviri paketi Chrome'un bu bilgisayarda çalışan modelleridir; kurulumları ayrı sayfada yapılır.</p>
           </div>
           <div class="duo duo--stack">
           <div class="rows">
@@ -467,16 +467,28 @@
             <label class="row row--wide" for="translationEngine">
               <span class="row-text">
                 <span class="row-label">Çeviri motoru</span>
-                <span class="row-desc">Cümle çevirisini Google ya da bu bilgisayardaki dil paketi yapar.</span>
+                <span class="row-desc">AI, cümleyi önceki ve sonraki repliklerle birlikte anlayıp çevirir. Google satır satır, cihaz içi paket ise bu bilgisayarda çevirir.</span>
                 <span class="row-desc" id="engine-note" hidden>Paket hazır olana kadar Google kullanılır.</span>
               </span>
               <span class="row-control">
                 <select id="translationEngine" class="select" data-select="translationEngine">
                   <option value="google">Google</option>
+                  <option value="ai">AI (Gemini)</option>
                   <option value="device">Cihaz içi</option>
                 </select>
               </span>
             </label>
+            <form class="row row--wide" id="ai-key-form">
+              <span class="row-text">
+                <span><label class="row-label" for="ai-key">Gemini anahtarı</label> <span id="ai-key-state" class="badge" aria-live="polite">Denetleniyor</span></span>
+                <span class="row-desc">AI çevirisi için gerekir. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio'dan</a> alabilirsin. Altyazı satırları ve dizi/film adı Gemini'ye gönderilir; ücretsiz planda Google bu içeriği ürünlerini geliştirmek için kullanabilir.</span>
+              </span>
+              <span class="row-control">
+                <input id="ai-key" class="field" type="password" autocomplete="off" spellcheck="false" placeholder="Anahtarı yapıştır">
+                <button type="submit" id="ai-key-save" class="btn">Dene ve kaydet</button>
+                <button type="button" id="ai-key-clear" class="btn btn-ghost" hidden>Sil</button>
+              </span>
+            </form>
           </div>
             <div class="duo-demo"><div data-demo="ai"></div></div>
           </div>

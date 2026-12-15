@@ -186,6 +186,7 @@
                   <tr><td>Tam ekranda eklentinin altyazısı kayboluyor</td><td>Oynatıcının kendi tam ekran düğmesini kullan (yukarıdaki “Tam ekran” sınırına bak).</td></tr>
                   <tr><td>Kartta “AI hazır değil” yazıyor</td><td><a href="../setup/setup.html">Cihaz içi AI</a> sayfasından modelin kurulu olduğunu denetle. Cihazın gereksinimleri karşılamıyorsa bu özellik kullanılamaz.</td></tr>
                   <tr><td>AI “zaman aşımı” veriyor</td><td>İlk kullanımda model belleğe yüklenirken olabilir; aynı kelimeye yeniden tıkla. Sürekli oluyorsa cihazın model için yavaş olabilir.</td></tr>
+                  <tr><td>Çeviriler anlamsız ya da kopuk</td><td><a href="../settings/settings.html#ai">Ayarlar</a>'da Gemini anahtarını girip çeviri motorunu “AI (Gemini)” yap. AI, cümleyi önceki ve sonraki repliklerle birlikte çevirir.</td></tr>
                   <tr><td>“Cihaz içi” seçili ama çeviriler Google'dan geliyor</td><td>Dil paketi (öğrendiğin dil → çeviri dili) kurulmamış olabilir ya da cihaz içi çeviri gecikiyordur; eklenti bu durumda bilerek Google'a döner.</td></tr>
                 </tbody>
               </table>
@@ -196,6 +197,7 @@
               <p class="section-lead">Çeviri ve hesap eşitlemesi farklı veriler kullanır.</p>
               <dl class="defs">
                 <div><dt>Google Translate'e gider</dt><dd>Çevrilen altyazı cümleleri ve baktığın kelimeler. Bunun için Google Translate'in resmi olmayan, anahtarsız genel ucu (<code>translate.googleapis.com</code>) kullanılır; hizmet garantisi yoktur, yavaşlayabilir ya da kapanabilir.</dd></div>
+                <div><dt>AI (Gemini) seçiliyse</dt><dd>Altyazı satırları, çevrelerindeki replikler ve dizi/film adı kendi anahtarınla Gemini API'sine gider. Google, ücretsiz planda bu içeriği ürünlerini geliştirmek için kullanabilir. Anahtarın bu tarayıcıda kalır, hesabınla eşitlenmez. AI yanıt vermezse Google Translate kullanılır.</dd></div>
                 <div><dt>Bu tarayıcıda kalır</dt><dd>Çeviri önbelleği bu cihazda kalır. Hesabınla giriş yaptıysan defterin, çalışma istatistiklerin ve bazı ayarların Supabase ile eşitlenir.</dd></div>
                 <div><dt>Cihaz içi AI açıksa</dt><dd>Dil paketi hazırken cümleler bilgisayarında çevrilir ve kelime açıklamaları bilgisayarında üretilir. Yine de şu durumlarda Google'a istek gider: altyazının dili henüz algılanmamışken, cihaz içi çeviri geciktiğinde ya da hata verdiğinde ve kelime kartındaki sözlük sorgularında. AI'nin ürettiği açıklama ve örnekler de aynı çeviri hattıyla çevrilir.</dd></div>
                 <div><dt>İzin</dt><dd>Eklenti, altyazıyı bulabilmek için tüm sitelerde çalışma izni ister. Altyazılı video bulunmayan sayfalarda hiçbir şey yapmaz.</dd></div>

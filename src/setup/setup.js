@@ -300,7 +300,10 @@
     }
     const r = setup.result;
     const nodes = [];
-    if (r.engine === "device") {
+    if (settings.translationEngine === "ai") {
+      nodes.push(line("Çeviri motoru:", "AI (Gemini)", "ok"));
+      nodes.push(el("p", "", "Ayarlar'da seçtiğin AI çevirisi korundu."));
+    } else if (r.engine === "device") {
       nodes.push(line("Çeviri motoru:", "Cihaz içi", "ok"));
       nodes.push(el("p", "", `Cümle çevirisi ${fmtMs(r.translatorMs)} sürdü; altyazılar internet beklemeden çevrilecek.`));
     } else {

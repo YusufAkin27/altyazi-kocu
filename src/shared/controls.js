@@ -24,7 +24,7 @@
   };
   const ENUMS = {
     position: ["bottom", "top"], fontFamily: ["sans", "serif"], bgStyle: ["box", "line", "none"],
-    uiTheme: ["system", "light", "dark"], translationEngine: ["google", "device"]
+    uiTheme: ["system", "light", "dark"], translationEngine: ["google", "ai", "device"]
   };
   const COLORS = {
     originalColor: ["#ffffff", "#f4efe4", "#d9d9d9", "#fff3b0", "#cfe8ff"],
@@ -548,8 +548,73 @@
       }
     }
     const note = $("engine-note");
-    if (note) note.hidden = !(s.translationEngine === "device" && tr.state !== "available");
+    if (note) {
+      const noPack = s.translationEngine === "device" && tr.state !== "available";
+      const noKey = s.translationEngine === "ai" && aiKey === false;
+      note.hidden = !(noPack || noKey);
+      note.textContent = noKey
+        ? "Ayarlar sayfasında Gemini anahtarı girilene kadar Google kullanılır."
+        : "Paket hazır olana kadar Google kullanılır.";
+    }
+    renderAiKey();
     checkTranslator();
+  }
+
+  // Gemini anahtarı yalnızca worker'da durur; sayfalar yalnızca var olup olmadığını öğrenir.
+  let aiKey = null;
+
+  function renderAiKey() {
+    const state = $("ai-key-state");
+    if (!state) return;
+    state.textContent = aiKey == null ? "Denetleniyor" : aiKey ? "Kayıtlı" : "Girilmedi";
+    state.className = aiKey ? "badge badge-success" : "badge";
+    $("ai-key-clear").hidden = !aiKey;
+  }
+
+  async function checkAiKey() {
+    try {
+      aiKey = (await AK.send({ type: "aiKeyStatus" })).hasKey === true;
+    } catch {
+      aiKey = false;
+    }
+    renderAi();
+  }
+
+  function bindAiKey() {
+    const form = $("ai-key-form");
+    if (!form) return;
+    const input = $("ai-key");
+    const save = $("ai-key-save");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!input.value.trim() || save.disabled) return;
+      save.disabled = true;
+      save.textContent = "Deneniyor";
+      try {
+        const res = await AK.send({ type: "aiKeySet", key: input.value });
+        aiKey = true;
+        input.value = "";
+        await AK.patchSettings({ translationEngine: "ai" });
+        AK.toast(`AI çevirisi açıldı. Deneme: “${AK.str(res.sample)}”`);
+      } catch (err) {
+        AK.fail(err);
+      } finally {
+        save.disabled = false;
+        save.textContent = "Dene ve kaydet";
+        renderAi();
+      }
+    });
+    $("ai-key-clear").addEventListener("click", async () => {
+      try {
+        await AK.send({ type: "aiKeyClear" });
+        aiKey = false;
+        if (AK.settings.translationEngine === "ai") await AK.patchSettings({ translationEngine: "google" });
+        AK.toast("Gemini anahtarı silindi.");
+      } catch (err) {
+        AK.fail(err);
+      }
+      renderAi();
+    });
   }
 
   function renderCache(cache) {
@@ -604,6 +669,10 @@
       }
     }
     checkLanguageModel();
+    if (hasAiSummary) {
+      bindAiKey();
+      checkAiKey();
+    }
   }
 
   Object.assign(AK, { initControls, viewValue });
