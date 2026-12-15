@@ -576,13 +576,7 @@
     node.textContent = text;
     node.className = cls;
     const ready = localAi?.state === "ready";
-    const select = $("local-ai-model");
-    const names = localAi?.models ?? [];
-    if ([...select.options].map((o) => o.value).join("|") !== names.join("|")) {
-      select.replaceChildren(...names.map((name) => new Option(name, name)));
-    }
-    select.value = localAi?.model ?? "";
-    select.hidden = !ready;
+    renderModels();
     const btn = $("local-ai-setup");
     btn.disabled = setup.running || localAi == null;
     btn.textContent = setup.running ? "Kuruluyor" : ready ? "Dene ve aç" : "Kur";
@@ -591,6 +585,47 @@
     $("local-ai-note").textContent = setup.text;
     $("local-ai-meter").hidden = setup.part == null;
     $("local-ai-fill").style.width = `${Math.round((setup.part ?? 0) * 100)}%`;
+  }
+
+  // Bilinen modeller ile Ollama'da kurulu olanlar tek listede: indir, kullan, sil.
+  const MODELS = [
+    { name: "gemma3:4b", size: 3.3e9, note: "Küçük ve hızlı; deyimlerde hata yapabilir. 6 GB ekran kartına sığar." },
+    { name: "gemma4:e4b-it-qat", size: 6.1e9, note: "Daha büyük model; 8 GB ve üstü ekran kartı için." }
+  ];
+  const gigabytes = (n) => `${(n / 1e9).toFixed(1).replace(".", ",")} GB`;
+
+  function renderModels() {
+    const list = $("local-ai-models");
+    const installed = localAi?.models ?? [];
+    const online = localAi?.state === "ready" || localAi?.state === "ai-no-model";
+    list.hidden = !online;
+    if (!online) return;
+    const rows = [
+      ...MODELS.map((m) => ({ ...m, ...installed.find((i) => i.name === m.name), installed: installed.some((i) => i.name === m.name) })),
+      ...installed.filter((i) => !MODELS.some((m) => m.name === i.name)).map((i) => ({ ...i, note: "", installed: true }))
+    ];
+    const button = (label, cls, act, name) => {
+      const b = AK.el("button", `btn btn-sm ${cls}`, label);
+      b.type = "button";
+      b.dataset.act = act;
+      b.dataset.model = name;
+      b.disabled = setup.running;
+      b.setAttribute("aria-label", `${name}: ${label}`);
+      return b;
+    };
+    list.replaceChildren(...rows.map((m) => {
+      const li = AK.el("li", "local-ai-model");
+      const text = AK.el("span", "row-text");
+      text.append(AK.el("span", "row-label", m.name), AK.el("span", "row-desc", [gigabytes(m.size), m.note].filter(Boolean).join(" · ")));
+      const actions = AK.el("span", "row-control");
+      if (!m.installed) actions.append(button("İndir", "", "pull", m.name));
+      else {
+        actions.append(m.name === localAi.model ? AK.el("span", "badge badge-success", "Seçili") : button("Kullan", "", "use", m.name));
+        actions.append(button("Sil", "btn-ghost", "remove", m.name));
+      }
+      li.append(text, actions);
+      return li;
+    }));
   }
 
   async function checkLocalAi() {
@@ -629,11 +664,11 @@
   }
 
   // İndirme yarıda kalırsa Ollama bir sonraki denemede kaldığı yerden sürdürür.
-  async function pullModel(signal) {
+  async function pullModel(model, signal) {
     const res = await fetch(`${localAi.base}/api/pull`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: localAi.pull, stream: true }),
+      body: JSON.stringify({ model, stream: true }),
       signal
     });
     if (!res.ok || !res.body) throw new Error("Model indirilemedi.");
@@ -653,16 +688,16 @@
         if (info.digest && info.total) layers.set(info.digest, [info.completed ?? 0, info.total]);
       }
       const [got, total] = [...layers.values()].reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
-      const gb = (n) => (n / 1e9).toFixed(1).replace(".", ",");
       showSetup(total
-        ? `Model iniyor: ${gb(got)} / ${gb(total)} GB. Bu sekmeyi açık tut.`
+        ? `${model} iniyor: ${gigabytes(got)} / ${gigabytes(total)}. Bu sekmeyi açık tut.`
         : "Model indirmesi başlıyor. Bu sekmeyi açık tut.", total ? got / total : 0);
       if (chunk.done) break;
     }
-    if (!done) throw new Error("Model indirmesi yarıda kaldı. “Kur”a basınca kaldığı yerden sürer.");
+    if (!done) throw new Error("Model indirmesi yarıda kaldı. Yeniden başlatınca kaldığı yerden sürer.");
   }
 
-  async function setupLocalAi() {
+  // model verilirse o indirilir ve seçilir; verilmezse eksik olan neyse tamamlanır.
+  async function setupLocalAi(model) {
     if (setup.running) return;
     setup.running = true;
     setup.controller = new AbortController();
@@ -670,13 +705,20 @@
     try {
       await checkLocalAi();
       if (localAi.state === "ai-offline") await waitForOllama(signal);
-      if (localAi.state === "ai-no-model") {
-        await pullModel(signal);
+      const wanted = model ?? (localAi.state === "ai-no-model" ? localAi.pull : "");
+      if (wanted) {
+        await pullModel(wanted, signal);
+        await AK.send({ type: "localAiModel", model: wanted });
         await checkLocalAi();
       }
       showSetup("Model deneniyor. İlk açılış biraz sürebilir.");
       const res = await AK.send({ type: "localAiTest" });
       signal.throwIfAborted();
+      if (!res.fast) {
+        if (AK.settings.translationEngine === "ai") await AK.patchSettings({ translationEngine: "google" });
+        showSetup(`Model çalışıyor ama bu bilgisayarda yavaş: iki satır ${AK.fmtMs(res.ms)} sürdü, altyazıya yetişmez. Çeviri Google'da bırakıldı. Açık programları kapatıp ya da ekran kartı sürücüsünü güncelleyip yeniden dene.`);
+        return;
+      }
       await AK.patchSettings({ translationEngine: "ai" });
       showSetup(`Yerel AI açık. Deneme (${AK.fmtMs(res.ms)}): “${AK.str(res.sample)}”`);
     } catch (err) {
@@ -689,15 +731,31 @@
 
   function bindLocalAi() {
     if (!$("local-ai-setup")) return;
-    $("local-ai-setup").addEventListener("click", setupLocalAi);
+    $("local-ai-setup").addEventListener("click", () => setupLocalAi());
     $("local-ai-cancel").addEventListener("click", () => {
       setup.controller?.abort();
       showSetup("");
     });
-    $("local-ai-model").addEventListener("change", async (e) => {
+    $("local-ai-models").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn || setup.running) return;
+      const { act, model } = btn.dataset;
+      if (act === "pull") return setupLocalAi(model);
       try {
-        await AK.send({ type: "localAiModel", model: e.target.value });
-        AK.toast("Model değişti. Açık video sekmelerini yenile.");
+        if (act === "use") {
+          await AK.send({ type: "localAiModel", model });
+          AK.toast(`${model} seçildi. Açık video sekmelerini yenile.`);
+        } else {
+          const ok = await AK.confirm({
+            title: `${model} silinsin mi?`,
+            text: ["Model bu bilgisayardaki Ollama'dan silinir; onu kullanan başka programlar da erişemez. Yeniden indirebilirsin."],
+            confirmLabel: "Sil",
+            danger: true
+          });
+          if (!ok) return;
+          await AK.send({ type: "localAiRemove", model });
+          AK.toast(`${model} silindi.`);
+        }
       } catch (err) {
         AK.fail(err);
       }

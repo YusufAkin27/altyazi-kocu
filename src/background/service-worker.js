@@ -1558,6 +1558,7 @@
     },
     translateBatch,
     localAiStatus: () => withLocalAi((ai) => ai.status()),
+    localAiRemove: (msg) => withLocalAi((ai) => ai.remove(msg.model)),
     localAiTest: () => withLocalAi((ai) => ai.test()),
     localAiModel: (msg) => withLocalAi(async (ai) => {
       const res = await ai.setModel(msg.model);
@@ -1598,7 +1599,7 @@
     }
   }
 
-  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics", "localAiStatus", "localAiTest", "localAiModel"];
+  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics", "localAiStatus", "localAiTest", "localAiModel", "localAiRemove"];
 
   function isExtensionPage(sender) {
     return typeof sender?.url === "string" && sender.url.startsWith(chrome.runtime.getURL(""));

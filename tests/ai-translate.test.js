@@ -33,8 +33,13 @@ function worker({ chat, models = ["gemma3:4b"], tags, fast = false }) {
         return json(200, [[["google:" + new URL(url).searchParams.get("q")]], null, "en"]);
       }
       assert.ok(url.startsWith("http://127.0.0.1:11434/"));
-      if (url.endsWith("/api/tags")) return tags ? tags() : json(200, { models: models.map((name) => ({ name })) });
+      if (url.endsWith("/api/tags")) return tags ? tags() : json(200, { models: models.map((name) => ({ name, size: 1 })) });
       const body = JSON.parse(init.body);
+      if (url.endsWith("/api/delete")) {
+        assert.equal(init.method, "DELETE");
+        models = models.filter((name) => name !== body.model);
+        return json(200, {});
+      }
       calls.chat.push({ body, input: JSON.parse(body.messages[1].content) });
       return chat(body, calls.chat.length);
     }
@@ -98,14 +103,27 @@ test("Yavaş model ekranı bekletmez; geç biten çeviri sonraki istekte hazırd
   assert.equal(calls.chat.length, 1);
 });
 
+test("Eski ekran kartı sürücüsü ayrı bildirilir", async () => {
+  const { send } = worker({ chat: () => json(500, { error: "CUDA error: device kernel image is invalid" }) });
+  assert.equal((await send({ type: "localAiTest" }, page)).code, "ai-driver");
+  assert.equal((await send(batch)).notice, "ai-driver");
+});
+
+test("Deneme, modelin altyazıya yetişip yetişmediğini söyler", async () => {
+  assert.equal((await worker({ chat: good }).send({ type: "localAiTest" }, page)).fast, true);
+});
+
 test("Model yalnızca eklenti sayfasından ve kurulu olanlardan seçilir", async () => {
-  const { send, calls } = worker({ chat: good, models: ["nomic-embed-text", "gemma3:4b", "qwen3.5:4b"] });
-  assert.deepEqual([...(await send({ type: "localAiStatus" }, page)).models], ["gemma3:4b", "qwen3.5:4b"]);
+  const { send, calls } = worker({ chat: good, models: ["nomic-embed-text", "gpt-oss:120b-cloud", "gemma3:4b", "qwen3.5:4b"] });
+  assert.deepEqual([...(await send({ type: "localAiStatus" }, page)).models.map((m) => m.name)], ["gemma3:4b", "qwen3.5:4b"]);
   assert.equal((await send({ type: "localAiModel", model: "qwen3.5:4b" }, { url: "https://example.com/" })).ok, false);
   assert.equal((await send({ type: "localAiModel", model: "yok" }, page)).code, "ai-no-model");
   assert.equal((await send({ type: "localAiModel", model: "qwen3.5:4b" }, page)).ok, true);
   await send(batch);
   assert.equal(calls.chat[0].body.model, "qwen3.5:4b");
+  assert.equal((await send({ type: "localAiRemove", model: "qwen3.5:4b" }, { url: "https://example.com/" })).ok, false);
+  assert.equal((await send({ type: "localAiRemove", model: "qwen3.5:4b" }, page)).ok, true);
+  assert.equal((await send({ type: "localAiStatus" }, page)).model, "gemma3:4b");
 });
 
 test("Öbek cümle sonuna kadar uzar, harfsiz satırı atlar ve hazır satırda durur", () => {

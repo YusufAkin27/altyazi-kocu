@@ -2194,6 +2194,7 @@
     "ai-offline": "Ollama çalışmıyor; Google çevirisi kullanılıyor",
     "ai-origin": "Ollama eklentiye izin vermiyor (Ayarlar > AI ve çeviri); Google kullanılıyor",
     "ai-no-model": "Ollama'da çeviri modeli yok (Ayarlar > AI ve çeviri); Google kullanılıyor",
+    "ai-driver": "Ekran kartı sürücüsü Ollama için eski; Google çevirisi kullanılıyor",
     "ai-failed": "Yerel AI yanıt vermedi; Google çevirisi kullanılıyor"
   };
 

@@ -8,11 +8,12 @@ Dizi ve film izlerken dil öğrenmek için bir Chrome eklentisi. Netflix'te ve a
 - Kaydettiğin kelimeleri **Çalış** bölümündeki kısa oyunlarla (kartlar, eşleştirme, çoktan seçmeli, yazma, boşluk doldurma, dinleme) ve aralıklı tekrarla öğrenmeni sağlar.
 - İstersen bilgisayarında çalışan (cihaz içi) AI ile kelime açıklaması ve çeviri yapar.
 
-## 1.4.0 ile gelenler
+## 1.5.0 ile gelenler
 
 - **Yerel AI çevirisi (Ollama):** Altyazıyı bu bilgisayarda çalışan bir model çevirir; anahtar ya da ücret gerekmez. Satırlar tek tek değil, önceki ve sonraki repliklerle birlikte çevrilir: birkaç satıra bölünmüş cümle önce bütün olarak anlaşılır, sonra satırlara dağıtılır. Kelimeyi kaydederken saklanan cümle çevirisi de aynı çeviridir.
-- Kurulum: **Ayarlar > AI ve çeviri** bölümünde **Kur**'a bas. Eklenti Ollama'nın kurulum dosyasını (yaklaşık 2 GB) indirtir; inen dosyayı açıp kurulumu onayla (Chrome, eklentilerin program çalıştırmasına izin vermez). Ollama açılınca eklenti bunu kendisi algılar, modeli (`gemma3:4b`, yaklaşık 3,4 GB) indirir, dener ve yerel AI çevirisini açar. Ollama'da kurulu başka bir modeli aynı yerden seçebilirsin.
+- Kurulum: **Ayarlar > AI ve çeviri** bölümünde **Kur**'a bas. Eklenti Ollama'nın kurulum dosyasını (yaklaşık 2 GB) indirtir; inen dosyayı açıp kurulumu onayla (Chrome, eklentilerin program çalıştırmasına izin vermez). Ollama açılınca eklenti bunu kendisi algılar, modeli (`gemma3:4b`, yaklaşık 3,3 GB) indirir, dener ve yerel AI çevirisini açar. Modeller aynı yerden indirilir, seçilir ve silinir. Ollama hesabı gerekmez; metni internete gönderen Ollama bulut modelleri listede gösterilmez.
 - `declarativeNetRequestWithHostAccess` izni, yalnızca eklentinin yerel Ollama'ya gönderdiği isteklerden `Origin` başlığını kaldırmak için kullanılır; böylece elle `OLLAMA_ORIGINS` ayarlamak gerekmez.
+- Pratikte güncel sürücülü bir ekran kartı gerekir. Model açılamazsa ya da iki satırı 4 saniyede çeviremezse eklenti nedenini yazar ve çeviriyi Google'da bırakır. Eski NVIDIA sürücülerinde model açılamaz; sürücüyü güncelle.
 - Ekrandaki satır 4 saniyede yetişmezse ya da Ollama çalışmıyorsa o satır Google ile çevrilir. 1.2.0'daki Gemini API seçeneği kaldırıldı.
 
 ## 1.1.0 ile gelenler

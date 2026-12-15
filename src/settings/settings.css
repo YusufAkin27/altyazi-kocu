@@ -113,3 +113,6 @@ html { scroll-behavior: smooth; scroll-padding-top: var(--s4); }
 /* Yerel AI kurulum ilerlemesi */
 #local-ai-progress .row-text { flex: 1; max-width: none; }
 #local-ai-meter { margin-top: var(--s2); }
+.local-ai-models { list-style: none; margin: 0; padding: 0; }
+.local-ai-model { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; }
+.local-ai-model .row-text { min-width: 0; overflow-wrap: anywhere; }

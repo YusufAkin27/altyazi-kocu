@@ -8,6 +8,7 @@
   const MODEL_KEY = "localAiModel";
   const HARD_TIMEOUT_MS = 60000; // ilk istek modeli belleğe de yükler
   const TEST_TIMEOUT_MS = 120000;
+  const FAST_MS = 4000; // worker'daki AI_URGENT_WAIT_MS ile aynı: daha yavaşı ekrana yetişmez
   const STATUS_TIMEOUT_MS = 3000;
   const ERROR_BACKOFF_MS = 15000;
   const WARM_MS = 5 * 60 * 1000;
@@ -32,6 +33,7 @@
     "ai-offline": "Ollama çalışmıyor. Kurulu değilse kur, kuruluysa başlat.",
     "ai-origin": "Ollama bu eklentinin isteğini reddetti. Ollama'yı ve Chrome'u güncelleyip yeniden dene.",
     "ai-no-model": "Ollama'da çeviri modeli yok. Ayarlar'dan “Kur”a bas.",
+    "ai-driver": "Ekran kartı sürücüsü bu Ollama sürümü için eski, model açılamadı. NVIDIA sürücüsünü güncelleyip (nvidia.com/drivers) bilgisayarı yeniden başlat, sonra yeniden dene.",
     "ai-busy": "Çeviri isteği yenisiyle değiştirildi",
     "ai-failed": "Yerel AI yanıt vermedi ya da yanıtı kullanılamadı"
   };
@@ -91,7 +93,7 @@
     let blocked = null; // { code, until }
     let warmAt = 0;
 
-    async function call(path, body, signal) {
+    async function call(path, body, signal, method = body ? "POST" : "GET") {
       allowed ??= allowOrigin().catch((err) => {
         allowed = null;
         console.warn("[Altyazı Koçu]", err);
@@ -100,7 +102,7 @@
       let res;
       try {
         res = await fetch(BASE + path, {
-          method: body ? "POST" : "GET",
+          method,
           credentials: "omit",
           cache: "no-store",
           ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
@@ -111,7 +113,12 @@
       }
       if (res.status === 403) throw coded("ai-origin");
       if (res.status === 404) throw coded("ai-no-model");
-      if (!res.ok) throw coded("ai-failed");
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        // Ör. "CUDA error: device kernel image is invalid": eski sürücüde model hiç açılamaz.
+        throw coded(/cuda|kernel image|driver/i.test(detail) ? "ai-driver" : "ai-failed");
+      }
+      if (method === "DELETE") return null;
       try {
         return await res.json();
       } catch {
@@ -121,12 +128,14 @@
 
     async function installed() {
       const data = await call("/api/tags", null, AbortSignal.timeout(STATUS_TIMEOUT_MS));
+      // Ollama hesabıyla gelen bulut modelleri metni internete gönderir: yerel AI listesine alınmaz.
       return (Array.isArray(data?.models) ? data.models : [])
-        .map((m) => m?.name)
-        .filter((name) => typeof name === "string" && name && !/embed/i.test(name));
+        .filter((m) => typeof m?.name === "string" && m.name && !m.remote_host && !/embed|cloud$/i.test(m.name))
+        .map((m) => ({ name: m.name, size: Number(m.size) || 0 }));
     }
 
-    async function choose(models) {
+    async function choose(list) {
+      const models = list.map((m) => m.name);
       const saved = (await chrome.storage.local.get(MODEL_KEY))[MODEL_KEY];
       return models.includes(saved) ? saved : models.includes(DEFAULT_MODEL) ? DEFAULT_MODEL : models[0] ?? "";
     }
@@ -208,25 +217,34 @@
     }
 
     async function setModel(name) {
-      if (!(await installed()).includes(name)) throw coded("ai-no-model");
+      if (!(await installed()).some((m) => m.name === name)) throw coded("ai-no-model");
       await chrome.storage.local.set({ [MODEL_KEY]: name });
       modelPromise = null;
       blocked = null;
       return { model: name };
     }
 
+    async function remove(name) {
+      if (!(await installed()).some((m) => m.name === name)) throw coded("ai-no-model");
+      await call("/api/delete", { model: name }, AbortSignal.timeout(15000), "DELETE");
+      modelPromise = null;
+      return {};
+    }
+
     async function test() {
       modelPromise = null;
       blocked = null;
+      const signal = AbortSignal.timeout(TEST_TIMEOUT_MS);
+      const ask = (lines) => run({ lines, before: [], after: [], title: "", from: "en", to: "tr" }, signal);
+      // İlk istek modeli belleğe yükler; altyazıya yetişip yetişmediğini ikincisi gösterir.
+      await ask(["Good morning."]);
       const started = Date.now();
-      const { translations } = await run({
-        lines: ["If you had told me the truth,", "I would have helped you."],
-        before: [], after: [], title: "", from: "en", to: "tr"
-      }, AbortSignal.timeout(TEST_TIMEOUT_MS));
-      return { sample: translations.filter(Boolean).join(" "), ms: Date.now() - started };
+      const { translations } = await ask(["If you had told me the truth,", "I would have helped you."]);
+      const ms = Date.now() - started;
+      return { sample: translations.filter(Boolean).join(" "), ms, fast: ms <= FAST_MS };
     }
 
-    return { translate, status, setModel, test };
+    return { translate, status, setModel, remove, test };
   }
 
   globalThis.AKAiTranslate = { create };
