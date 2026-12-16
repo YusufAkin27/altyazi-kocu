@@ -13,11 +13,14 @@
   let cloud = null;
 
   try {
-    if (typeof importScripts === "function") importScripts("ai-translate.js");
+    if (typeof importScripts === "function") importScripts("ai-translate.js", "gemini.js");
   } catch (err) {
     console.warn(LOG, "AI çeviri modülü yüklenemedi", err);
   }
   const localAi = globalThis.AKAiTranslate?.create() ?? null;
+  const gemini = globalThis.AKGemini?.create() ?? null;
+  // "ai" yerel modeli, "gemini" kullanıcının anahtarıyla bulut modelini kullanır; ikisi de toplu çevirir.
+  const isAiEngine = (engine) => engine === "ai" || engine === "gemini";
 
   const DEFAULT_SETTINGS = {
     enabled: true,
@@ -93,7 +96,7 @@
   const REQUEST_TIMEOUT_MS = 10000;
   const ENDPOINT = "https://translate.googleapis.com/translate_a/single";
 
-  const PERSIST_LIMITS = { lookupCache: 4000, aiCache: 2000 };
+  const PERSIST_LIMITS = { lookupCache: 4000, aiCache: 2000, aiLines: 4000 };
   const PERSIST_DEBOUNCE_MS = 2000;
 
   const OFFSCREEN_PATH = "src/offscreen/offscreen.html";
@@ -571,6 +574,8 @@
   const AI_URGENT_WAIT_MS = 4000;
   const AI_PREFETCH_WAIT_MS = 20000;
 
+  const aiPending = new Map(); // önbellek anahtarı → süren çevirideki satır
+
   function textList(value, max) {
     if (!Array.isArray(value)) return [];
     return value.slice(0, max).map((v) => str(v, LIMITS.text)).filter(Boolean);
@@ -587,30 +592,51 @@
     const before = textList(msg.before, BATCH_CONTEXT);
     const after = textList(msg.after, BATCH_CONTEXT);
     const settings = await getSettings();
-    const useAi = settings.enabled === true && settings.translationEngine === "ai" && baseLang(from) !== baseLang(to);
+    const engine = settings.translationEngine;
+    const useAi = settings.enabled === true && isAiEngine(engine) && baseLang(from) !== baseLang(to);
+    const translator = engine === "gemini" ? gemini : localAi;
     await loadSession();
+    if (useAi) await loadPersist();
 
     // Aynı kısa replik başka sahnede başka anlama gelebilir: anahtar bir önceki satırı da içerir.
-    const keys = lines.map((text, i) => `t|ai|${from}|${to}|${(i ? lines[i - 1] : before.at(-1)) ?? ""}\n${text}`);
-    const results = keys.map((key) => (useAi ? cacheGet(key) : undefined));
+    const keys = lines.map((text, i) => `t|ai|${engine === "gemini" ? "g|" : ""}${from}|${to}|${(i ? lines[i - 1] : before.at(-1)) ?? ""}\n${text}`);
+    // Bir kez AI ile çevrilen satır diskte durur: aynı sahne tarayıcı kapansa da yeniden ücretlendirilmez.
+    const results = keys.map((key) => (useAi ? cacheGet(key) ?? persist.data.aiLines[key]?.v : undefined));
     let notice = "";
     if (useAi && results.some((r) => !r)) {
       try {
-        if (!localAi) throw fail("AI çeviri modülü yok", "ai-failed");
+        if (!translator) throw fail("AI çeviri modülü yok", "ai-failed");
         const urgent = msg.urgent === true;
-        const job = localAi.translate({
-          lines, before, after, from, to, title: str(msg.title, LIMITS.title)
-        }, urgent).then(({ translations, lang }) => {
-          const detectedLang = from === "auto" ? langCode(lang, "") : from;
-          return translations.map((translation, i) => {
-            if (!translation) return null;
-            const result = { translation, detectedLang, alternatives: [], definitions: [], examples: [], engine: "ai" };
-            cacheSet(keys[i], result);
-            return result;
+        // Yolda olan satır ikinci kez istenmez; yalnızca gerçekten eksik aralık gönderilir.
+        const missing = keys.map((_, i) => i).filter((i) => !results[i] && !aiPending.has(keys[i]));
+        if (missing.length) {
+          const first = missing[0];
+          const last = missing.at(-1);
+          const job = translator.translate({
+            lines: lines.slice(first, last + 1),
+            before: [...before, ...lines.slice(0, first)].slice(-BATCH_CONTEXT),
+            after: [...lines.slice(last + 1), ...after].slice(0, BATCH_CONTEXT),
+            from, to, title: str(msg.title, LIMITS.title)
+          }, urgent).then(({ translations, lang }) => {
+            const detectedLang = from === "auto" ? langCode(lang, "") : from;
+            return translations.map((translation, n) => {
+              if (!translation) return null;
+              const result = { translation, detectedLang, alternatives: [], definitions: [], examples: [], engine: "ai" };
+              cacheSet(keys[first + n], result);
+              persistSet("aiLines", keys[first + n], result);
+              return result;
+            });
           });
-        });
+          for (const i of missing) {
+            const key = keys[i];
+            const line = job.then((out) => out[i - first]);
+            aiPending.set(key, line);
+            line.catch(() => {}).finally(() => { if (aiPending.get(key) === line) aiPending.delete(key); });
+          }
+        }
         const wait = urgent ? AI_URGENT_WAIT_MS : AI_PREFETCH_WAIT_MS;
-        const fresh = await withTimeout(job, wait, () => fail("Yerel AI gecikti", "ai-slow"));
+        const all = Promise.all(keys.map((key, i) => results[i] ?? aiPending.get(key)));
+        const fresh = await withTimeout(all, wait, () => fail("AI gecikti", "ai-slow"));
         fresh.forEach((result, i) => { results[i] = result ?? results[i]; });
       } catch (err) {
         notice = err?.code ?? "ai-failed";
@@ -660,13 +686,22 @@
 
     await loadSession();
     const key = `a|${from}|${to}|${source}\n${translation}\n${index}`;
-    const cached = cacheGet(key);
+    const cached = cacheGet(key) ?? await persistGet("aiLines", key);
     if (cached) return cached;
 
     const args = { source, translation, word, index, from, to };
     let parts = null;
     let problem = "ai-unavailable";
-    if (localAi) {
+    let geminiError = null;
+    // Gemini'ye yalnızca kullanıcı onu çeviri motoru seçtiyse metin gider.
+    if (settings.translationEngine === "gemini" && gemini) {
+      try {
+        parts = await gemini.align(args);
+      } catch (err) {
+        geminiError = err;
+      }
+    }
+    if (parts === null && localAi) {
       try {
         parts = await localAi.align(args);
       } catch (err) {
@@ -688,6 +723,7 @@
       }
     }
     if (parts === null) {
+      if (geminiError?.expected) throw geminiError;
       if (problem === "ai-unavailable" || problem === "ai-unsupported-lang") {
         throw fail("Bunun için AI gerekli: Ayarlar > AI ve çeviri bölümünden kur", "ai-unavailable");
       }
@@ -698,7 +734,23 @@
     if (!found.length) throw fail("Bu sözcüğün karşılığı bu satırda bulunamadı", "ai-nomatch");
     const result = { parts: found };
     cacheSet(key, result);
+    persistSet("aiLines", key, result);
     return result;
+  }
+
+  async function withGemini(run) {
+    if (!gemini) throw fail("Gemini modülü yüklenemedi", "gemini-failed");
+    return run(gemini);
+  }
+
+  // Model değişince o motorun eski çevirileri unutulur. Gemini anahtarları "t|ai|g|" ile başlar.
+  async function forgetAiTranslations(gemini) {
+    const stale = (key) => key.startsWith("t|ai|") && key.startsWith("t|ai|g|") === gemini;
+    for (const key of [...cache.keys()]) if (stale(key)) cache.delete(key);
+    await loadPersist();
+    for (const key of Object.keys(persist.data.aiLines)) if (stale(key)) delete persist.data.aiLines[key];
+    persist.dirty.add("aiLines");
+    await flushPersist();
   }
 
   async function withLocalAi(run) {
@@ -710,7 +762,7 @@
 
   const persist = {
     loaded: null,
-    data: { lookupCache: {}, aiCache: {} },
+    data: { lookupCache: {}, aiCache: {}, aiLines: {} },
     dirty: new Set(),
     timer: null,
     chain: Promise.resolve()
@@ -776,14 +828,14 @@
     clearTimeout(persist.timer);
     persist.timer = null;
     persist.dirty.clear();
-    persist.data = { lookupCache: {}, aiCache: {} };
+    persist.data = { lookupCache: {}, aiCache: {}, aiLines: {} };
     await loadSession();
     clearTimeout(sessionTimer);
     sessionTimer = null;
     cache.clear();
     deviceBackoff.clear();
     aiNegative.clear();
-    persist.chain = persist.chain.then(() => chrome.storage.local.set({ lookupCache: {}, aiCache: {} }));
+    persist.chain = persist.chain.then(() => chrome.storage.local.set({ lookupCache: {}, aiCache: {}, aiLines: {} }));
     await persist.chain;
     try { await chrome.storage.session?.remove(SESSION_KEY); } catch { /* yansı yok */ }
     return {};
@@ -1094,7 +1146,7 @@
       aiEnabled: aiOk
     };
     // Kullanıcının seçtiği yerel AI (Ollama) çevirisini cihaz içi kurulum değiştirmez.
-    const keepAi = settings.translationEngine === "ai";
+    const keepAi = isAiEngine(settings.translationEngine);
     if (!keepAi) settings.translationEngine = result.engine;
     settingsPromise = Promise.resolve(settings);
     const patch = { settings };
@@ -1114,7 +1166,7 @@
     const stalled = translator === "stalled" || model === "stalled";
     const failed = msg.timedOut === true || stalled || !usable;
     const summary = [
-      `Çeviri: ${keepAi ? "yerel AI (Ollama)" : deviceOk ? `cihaz içi (${showMs(translatorMs)})` : "Google"}.`,
+      `Çeviri: ${keepAi ? (settings.translationEngine === "gemini" ? "Gemini" : "yerel AI (Ollama)") : deviceOk ? `cihaz içi (${showMs(translatorMs)})` : "Google"}.`,
       `AI açıklaması: ${aiOk ? `açık (${showMs(promptWarmMs)})` : "kapalı"}.`
     ].join(" ");
     let message = summary;
@@ -1636,7 +1688,15 @@
     localAiTest: () => withLocalAi((ai) => ai.test()),
     localAiModel: (msg) => withLocalAi(async (ai) => {
       const res = await ai.setModel(msg.model);
-      for (const key of [...cache.keys()]) if (key.startsWith("t|ai|")) cache.delete(key);
+      await forgetAiTranslations(false);
+      return res;
+    }),
+    geminiStatus: () => withGemini((g) => g.status()),
+    geminiSetKey: (msg) => withGemini((g) => g.setKey(msg.key)),
+    geminiClearKey: () => withGemini((g) => g.clearKey()),
+    geminiModel: (msg) => withGemini(async (g) => {
+      const res = await g.setModel(msg.model);
+      await forgetAiTranslations(true);
       return res;
     }),
     lookup,
@@ -1674,7 +1734,8 @@
     }
   }
 
-  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics", "localAiStatus", "localAiTest", "localAiModel", "localAiRemove"];
+  const PAGE_ONLY = ["aiSetupStart", "aiSetupDownloadFailed", "aiShutdown", "diagnostics", "localAiStatus", "localAiTest", "localAiModel", "localAiRemove",
+    "geminiStatus", "geminiSetKey", "geminiClearKey", "geminiModel"];
 
   function isExtensionPage(sender) {
     return typeof sender?.url === "string" && sender.url.startsWith(chrome.runtime.getURL(""));

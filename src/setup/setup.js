@@ -300,9 +300,9 @@
     }
     const r = setup.result;
     const nodes = [];
-    if (settings.translationEngine === "ai") {
-      nodes.push(line("Çeviri motoru:", "Yerel AI (Ollama)", "ok"));
-      nodes.push(el("p", "", "Ayarlar'da seçtiğin yerel AI çevirisi korundu."));
+    if (settings.translationEngine === "ai" || settings.translationEngine === "gemini") {
+      nodes.push(line("Çeviri motoru:", settings.translationEngine === "ai" ? "Yerel AI (Ollama)" : "Gemini", "ok"));
+      nodes.push(el("p", "", "Ayarlar'da seçtiğin AI çevirisi korundu."));
     } else if (r.engine === "device") {
       nodes.push(line("Çeviri motoru:", "Cihaz içi", "ok"));
       nodes.push(el("p", "", `Cümle çevirisi ${fmtMs(r.translatorMs)} sürdü; altyazılar internet beklemeden çevrilecek.`));

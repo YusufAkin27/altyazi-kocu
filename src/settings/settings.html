@@ -467,13 +467,14 @@
             <label class="row row--wide" for="translationEngine">
               <span class="row-text">
                 <span class="row-label">Çeviri motoru</span>
-                <span class="row-desc">Yerel AI, cümleyi önceki ve sonraki repliklerle birlikte anlayıp çevirir. Google satır satır, cihaz içi paket ise bu bilgisayarda çevirir.</span>
+                <span class="row-desc">Gemini ve Yerel AI cümleyi bütün olarak anlayıp çevirir. Google satır satır, cihaz içi paket ise bu bilgisayarda çevirir.</span>
                 <span class="row-desc" id="engine-note" hidden>Paket hazır olana kadar Google kullanılır.</span>
               </span>
               <span class="row-control">
                 <select id="translationEngine" class="select" data-select="translationEngine">
                   <option value="google">Google</option>
                   <option value="ai">Yerel AI (Ollama)</option>
+                  <option value="gemini">Gemini (anahtarınla)</option>
                   <option value="device">Cihaz içi</option>
                 </select>
               </span>
@@ -496,6 +497,24 @@
               </div>
             </div>
             <ul class="local-ai-models" id="local-ai-models" aria-label="Yerel AI modelleri" hidden></ul>
+            <div class="row row-static row--wide">
+              <span class="row-text">
+                <span><span class="row-label">Gemini</span> <span id="gemini-state" class="badge" aria-live="polite">Denetleniyor</span></span>
+                <span class="row-desc">Kendi Gemini anahtarınla çevirir; bilgisayarı yormaz, internet ister. Anahtarı <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>'dan alabilirsin. Altyazı satırları Google'a gider; ücretsiz katmanda Google bunları ürünlerini geliştirmek için kullanabilir.</span>
+              </span>
+            </div>
+            <form class="row row-static row--wide" id="gemini-form" autocomplete="off">
+              <input type="password" class="field" id="gemini-key" aria-label="Gemini anahtarı" placeholder="Gemini anahtarını yapıştır" spellcheck="false" autocomplete="off">
+              <span class="row-control">
+                <button type="submit" class="btn btn-primary" id="gemini-save">Kaydet ve dene</button>
+                <button type="button" class="btn btn-ghost" id="gemini-clear" hidden>Anahtarı sil</button>
+              </span>
+            </form>
+            <p class="row-desc" id="gemini-note" aria-live="polite" hidden></p>
+            <label class="row row--wide" for="gemini-model">
+              <span class="row-text"><span class="row-label">Gemini modeli</span><span class="row-desc">Flash-Lite hızlı ve ucuzdur; Flash deyimleri daha iyi çevirir ama daha pahalıdır.</span></span>
+              <span class="row-control"><select id="gemini-model" class="select"></select></span>
+            </label>
           </div>
             <div class="duo-demo"><div data-demo="ai"></div></div>
           </div>

@@ -387,8 +387,5 @@
     return { translate, align, status, setModel, remove, test };
   }
 
-  globalThis.AKAiTranslate = { create, alignRequest };
-
-  // 1.2'de girilmiş olabilecek Gemini anahtarı artık kullanılmıyor: geride bırakılmaz.
-  try { globalThis.indexedDB?.deleteDatabase("ak-ai"); } catch { /* yoksa sorun değil */ }
+  globalThis.AKAiTranslate = { create, alignRequest, systemPrompt, SCHEMA };
 })();

@@ -24,7 +24,7 @@
   };
   const ENUMS = {
     position: ["bottom", "top"], fontFamily: ["sans", "serif"], bgStyle: ["box", "line", "none"],
-    uiTheme: ["system", "light", "dark"], translationEngine: ["google", "ai", "device"]
+    uiTheme: ["system", "light", "dark"], translationEngine: ["google", "ai", "gemini", "device"]
   };
   const COLORS = {
     originalColor: ["#ffffff", "#f4efe4", "#d9d9d9", "#fff3b0", "#cfe8ff"],
@@ -551,13 +551,93 @@
     if (note) {
       const noPack = s.translationEngine === "device" && tr.state !== "available";
       const noAi = s.translationEngine === "ai" && localAi != null && localAi.state !== "ready";
-      note.hidden = !(noPack || noAi);
-      note.textContent = noAi
-        ? "Yerel AI hazır değil; Ayarlar sayfasından hazırlanana kadar Google kullanılır."
-        : "Paket hazır olana kadar Google kullanılır.";
+      const noKey = s.translationEngine === "gemini" && geminiInfo != null && !geminiInfo.hasKey;
+      note.hidden = !(noPack || noAi || noKey);
+      note.textContent = noKey
+        ? "Gemini anahtarı girilmedi; Ayarlar sayfasından girilene kadar Google kullanılır."
+        : noAi
+          ? "Yerel AI hazır değil; Ayarlar sayfasından hazırlanana kadar Google kullanılır."
+          : "Paket hazır olana kadar Google kullanılır.";
     }
     renderLocalAi();
+    renderGemini();
     checkTranslator();
+  }
+
+  // Gemini: anahtar worker'da saklanır, sayfaya geri gelmez. { hasKey, model, models }
+  let geminiInfo = null;
+  let geminiBusy = false;
+
+  function renderGemini() {
+    const node = $("gemini-state");
+    if (!node) return;
+    const has = geminiInfo?.hasKey === true;
+    node.textContent = geminiInfo == null ? "Denetleniyor" : has ? "Anahtar kayıtlı" : "Anahtar yok";
+    node.className = has ? "badge badge-success" : "badge";
+    $("gemini-save").disabled = geminiBusy;
+    $("gemini-save").textContent = geminiBusy ? "Deneniyor" : "Kaydet ve dene";
+    $("gemini-clear").hidden = !has;
+    const select = $("gemini-model");
+    if (geminiInfo?.models && !select.options.length) {
+      select.append(...geminiInfo.models.map((name) => new Option(name, name)));
+    }
+    if (geminiInfo?.model) select.value = geminiInfo.model;
+  }
+
+  function geminiNote(text) {
+    $("gemini-note").textContent = text;
+    $("gemini-note").hidden = !text;
+  }
+
+  async function checkGemini() {
+    try {
+      geminiInfo = await AK.send({ type: "geminiStatus" });
+    } catch {
+      geminiInfo = null;
+    }
+    renderControls();
+  }
+
+  function bindGemini() {
+    if (!$("gemini-form")) return;
+    $("gemini-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const key = $("gemini-key").value.trim();
+      if (geminiBusy || !key) return;
+      geminiBusy = true;
+      geminiNote("");
+      renderGemini();
+      try {
+        const res = await AK.send({ type: "geminiSetKey", key });
+        $("gemini-key").value = "";
+        await AK.patchSettings({ translationEngine: "gemini" });
+        geminiNote(`Gemini açık. Deneme: “${AK.str(res.sample)}” Açık video sekmelerini yenile.`);
+      } catch (err) {
+        geminiNote(err?.message || "Anahtar denenemedi.");
+      } finally {
+        geminiBusy = false;
+        checkGemini();
+      }
+    });
+    $("gemini-clear").addEventListener("click", async () => {
+      try {
+        await AK.send({ type: "geminiClearKey" });
+        if (AK.settings.translationEngine === "gemini") await AK.patchSettings({ translationEngine: "google" });
+        geminiNote("Anahtar silindi.");
+      } catch (err) {
+        AK.fail(err);
+      }
+      checkGemini();
+    });
+    $("gemini-model").addEventListener("change", async (e) => {
+      try {
+        await AK.send({ type: "geminiModel", model: e.target.value });
+        AK.toast("Model seçildi. Açık video sekmelerini yenile.");
+      } catch (err) {
+        AK.fail(err);
+      }
+      checkGemini();
+    });
   }
 
   // Yerel AI (Ollama): durum worker'dan okunur. { state, models, model }
@@ -809,7 +889,7 @@
     const count = $("cache-count");
     if (count) count.textContent = String(n);
     const btn = $("clear-cache");
-    if (btn) btn.disabled = n === 0;
+    if (btn) btn.disabled = false; // AI altyazı çevirileri de bu düğmeyle silinir
   }
 
   async function initControls() {
@@ -859,6 +939,8 @@
     if (hasAiSummary) {
       bindLocalAi();
       checkLocalAi();
+      bindGemini();
+      checkGemini();
     }
   }
 

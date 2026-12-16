@@ -195,3 +195,34 @@ test("Çeviri modelinin yanıtı satırlara bölünür; bağlam satırı ekrana 
   assert.deepEqual([...res.items.map((i) => i.translation)], ["Bana gerçeği söyleseydin", "sana yardım ederdim."]);
   assert.equal(calls.chat.length, 1); // "Where were you?" ve "Too late." istenmez
 });
+
+test("AI çevirisi diske yazılır: tarayıcı yeniden açılınca model yeniden çağrılmaz", async () => {
+  const first = worker({ chat: good });
+  await first.send(batch);
+  await new Promise((resolve) => setTimeout(resolve, 2300));
+  const stored = first.db.aiLines;
+  assert.equal(Object.keys(stored).length, 2);
+  const second = worker({ chat: good });
+  second.db.aiLines = stored;
+  const res = await second.send(batch);
+  assert.deepEqual([...res.items.map((i) => i.translation)], ["Bana gerçeği söyleseydin", "sana yardım ederdim."]);
+  assert.equal(second.calls.chat.length, 0);
+});
+
+test("Süren çevirideki satırlar ikinci kez istenmez, yalnızca eksik satır gönderilir", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const chat = async (body) => {
+    await gate;
+    return answer(JSON.parse(body.messages[1].content).lines.map(({ n, t }) => ({ n, t: "tr:" + t })));
+  };
+  const { send, calls } = worker({ chat });
+  const one = send(batch);
+  const two = send({ ...batch, lines: [...batch.lines, "Too late."], after: [] });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  release();
+  const [a, b] = await Promise.all([one, two]);
+  assert.equal(a.items.length, 2);
+  assert.equal(b.items[2].translation, "tr:Too late.");
+  assert.deepEqual(calls.chat.map((c) => c.input.lines.map((l) => l.t)), [batch.lines, ["Too late."]]);
+});

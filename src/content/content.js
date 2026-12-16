@@ -2173,7 +2173,7 @@
    * 10. Çeviri
    * ════════════════════════════════════════════════════════════════════ */
 
-  const usesAi = () => S.settings.translationEngine === "ai";
+  const usesAi = () => S.settings.translationEngine === "ai" || S.settings.translationEngine === "gemini";
 
   // AI çevirisi bağlama bağlıdır: aynı replik ("Right.") farklı yerlerde ayrı ayrı saklanır.
   function trKey(cue) {
@@ -2195,7 +2195,11 @@
     "ai-origin": "Ollama eklentiye izin vermiyor (Ayarlar > AI ve çeviri); Google kullanılıyor",
     "ai-no-model": "Ollama'da çeviri modeli yok (Ayarlar > AI ve çeviri); Google kullanılıyor",
     "ai-driver": "Ekran kartı sürücüsü Ollama için eski; Google çevirisi kullanılıyor",
-    "ai-failed": "Yerel AI yanıt vermedi; Google çevirisi kullanılıyor"
+    "ai-failed": "Yerel AI yanıt vermedi; Google çevirisi kullanılıyor",
+    "gemini-no-key": "Gemini anahtarı girilmemiş (Ayarlar > AI ve çeviri); Google kullanılıyor",
+    "gemini-bad-key": "Gemini anahtarı geçersiz (Ayarlar > AI ve çeviri); Google kullanılıyor",
+    "gemini-quota": "Gemini kullanım sınırı doldu; Google çevirisi kullanılıyor",
+    "gemini-failed": "Gemini yanıt vermedi; Google çevirisi kullanılıyor"
   };
 
   // cues[from]'dan başlayan öbeği tek istekle çevirtir; her satır kendi kaydına yazılır.
