@@ -590,7 +590,7 @@
 
   // Bilinen modeller ile Ollama'da kurulu olanlar tek listede: indir, kullan, sil.
   const MODELS = [
-    { name: "gemma3:4b", size: 3.3e9, note: "Küçük ve hızlı; deyimlerde hata yapabilir. 6 GB ekran kartına sığar." },
+    { name: "translategemma:4b", size: 3.3e9, note: "Önerilen: yalnızca çeviri için eğitilmiş, küçük ve hızlı. 4 GB ve üstü ekran kartı yeter." },
     { name: "gemma4:e4b-it-qat", size: 6.1e9, note: "Daha büyük model; 8 GB ve üstü ekran kartı için." }
   ];
   const gigabytes = (n) => `${(n / 1e9).toFixed(1).replace(".", ",")} GB`;

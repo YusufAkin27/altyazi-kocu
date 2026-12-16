@@ -171,3 +171,27 @@ test("Art arda geçmeyen ifade sözcük sözcük vurgulanır", async () => {
   const res = await send({ ...align, source: "Can you turn the volume down?", translation: "Sesi kısabilir misin?", word: "kısabilir", index: 5 });
   assert.deepEqual([...res.parts], ["can", "turn", "down"]);
 });
+
+test("Çeviri modeline düz istem gider, bölünmüş cümle tek parça çevrilir", async () => {
+  const chat = async (body) => ({
+    status: 200,
+    ok: true,
+    json: async () => ({ message: { content: body.messages[0].content.endsWith("you go.") ? "Gitmeden önce beni ara." : "Tamam." } })
+  });
+  const { send, calls } = worker({ chat, models: ["translategemma:4b"] });
+  const res = await send({ type: "localAiTest" }, page);
+  assert.equal(res.ok, true);
+  assert.equal(calls.chat.at(-1).body.messages.length, 1);
+  assert.equal(calls.chat.at(-1).body.format, undefined);
+  assert.match(calls.chat.at(-1).body.messages[0].content, /truth, I would have helped you\.$/);
+});
+
+test("Çeviri modelinin yanıtı satırlara bölünür; bağlam satırı ekrana yazılmaz", async () => {
+  const chat = async (body) => json(200, {
+    message: { content: body.messages[0].content.endsWith("I would have helped you.") ? "Bana gerçeği söyleseydin sana yardım ederdim." : "Başka." }
+  });
+  const { send, calls } = worker({ chat, models: ["translategemma:4b"] });
+  const res = await send(batch);
+  assert.deepEqual([...res.items.map((i) => i.translation)], ["Bana gerçeği söyleseydin", "sana yardım ederdim."]);
+  assert.equal(calls.chat.length, 1); // "Where were you?" ve "Too late." istenmez
+});
