@@ -581,6 +581,7 @@
     btn.disabled = setup.running || localAi == null;
     btn.textContent = setup.running ? "Kuruluyor" : ready ? "Dene ve aç" : "Kur";
     $("local-ai-cancel").hidden = !setup.running;
+    $("local-ai-run").hidden = !(setup.running && setup.installer != null);
     $("local-ai-progress").hidden = !setup.text;
     $("local-ai-note").textContent = setup.text;
     $("local-ai-meter").hidden = setup.part == null;
@@ -641,7 +642,7 @@
   // çalıştıramadığı için inen dosyayı kullanıcı açar; kalan adımlar kendiliğinden sürer.
   const OLLAMA_SETUP = "https://ollama.com/download/OllamaSetup.exe";
   const OLLAMA_PAGE = "https://ollama.com/download";
-  const setup = { running: false, text: "", part: null, controller: null };
+  const setup = { running: false, text: "", part: null, controller: null, installer: null };
 
   function showSetup(text, part = null) {
     setup.text = text;
@@ -649,18 +650,52 @@
     renderLocalAi();
   }
 
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Daha önce inmiş resmi kurulum dosyası duruyorsa yeniden indirilmez.
+  async function downloadedSetup() {
+    const found = await chrome.downloads.search({ url: OLLAMA_SETUP, state: "complete", exists: true, orderBy: ["-startTime"], limit: 1 });
+    return found[0]?.id;
+  }
+
+  // Kurulum dosyasını eklentinin içinde, ilerleme çubuğuyla indirir.
+  async function downloadSetup(signal) {
+    const ready = await downloadedSetup();
+    if (ready != null) return ready;
+    const id = await chrome.downloads.download({ url: OLLAMA_SETUP, filename: "OllamaSetup.exe", conflictAction: "uniquify" });
+    for (;;) {
+      if (signal.aborted) {
+        await chrome.downloads.cancel(id);
+        signal.throwIfAborted();
+      }
+      const [item] = await chrome.downloads.search({ id });
+      if (item?.state === "complete") return id;
+      if (!item || item.state === "interrupted") throw new Error("Ollama indirilemedi. İnternet bağlantını kontrol edip yeniden dene.");
+      const total = item.totalBytes > 0 ? item.totalBytes : 0;
+      showSetup(total
+        ? `Ollama iniyor: ${gigabytes(item.bytesReceived)} / ${gigabytes(total)}. Bu sekmeyi açık tut.`
+        : "Ollama indirmesi başlıyor. Bu sekmeyi açık tut.", total ? item.bytesReceived / total : 0);
+      await wait(1000);
+    }
+  }
+
+  // Eklenti programı kendiliğinden çalıştıramaz: Chrome tıklama ister, o da "Kurulumu başlat" düğmesidir.
   async function waitForOllama(signal) {
     const windows = /windows/i.test(navigator.userAgentData?.platform ?? navigator.userAgent);
-    window.open(windows ? OLLAMA_SETUP : OLLAMA_PAGE, "_blank", "noopener");
-    showSetup(windows
-      ? "Ollama iniyor. İnince OllamaSetup.exe dosyasını aç ve Install'a bas. Kurulum bitince burası kendiliğinden devam eder. Zaten kuruluysa Ollama'yı başlatman yeterli."
-      : "Açılan sayfadan Ollama'yı indirip kur. Kurulum bitince burası kendiliğinden devam eder. Zaten kuruluysa Ollama'yı başlatman yeterli.");
+    if (windows && chrome.downloads) {
+      setup.installer = await downloadSetup(signal);
+      showSetup("Ollama indi. “Kurulumu başlat”a bas, açılan pencerede Install'a tıkla. Gerisi kendiliğinden sürer.");
+    } else {
+      window.open(windows ? OLLAMA_SETUP : OLLAMA_PAGE, "_blank", "noopener");
+      showSetup("Açılan sayfadan Ollama'yı indirip kur. Kurulum bitince burası kendiliğinden devam eder. Zaten kuruluysa Ollama'yı başlatman yeterli.");
+    }
     for (;;) {
-      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await wait(3000);
       signal.throwIfAborted();
       await checkLocalAi();
-      if (localAi.state !== "ai-offline") return;
+      if (localAi.state !== "ai-offline") break;
     }
+    setup.installer = null;
   }
 
   // İndirme yarıda kalırsa Ollama bir sonraki denemede kaldığı yerden sürdürür.
@@ -725,6 +760,7 @@
       showSetup(signal.aborted ? "" : err?.message || "Kurulum tamamlanamadı.");
     } finally {
       setup.running = false;
+      setup.installer = null;
       checkLocalAi();
     }
   }
@@ -732,6 +768,11 @@
   function bindLocalAi() {
     if (!$("local-ai-setup")) return;
     $("local-ai-setup").addEventListener("click", () => setupLocalAi());
+    $("local-ai-run").addEventListener("click", () => {
+      // downloads.open yalnızca tıklamanın hemen içinde çağrılabilir
+      chrome.downloads.open(setup.installer)
+        ?.catch(() => showSetup("Dosya açılamadı. İndirilenler klasöründeki OllamaSetup.exe dosyasını çift tıkla; gerisi kendiliğinden sürer."));
+    });
     $("local-ai-cancel").addEventListener("click", () => {
       setup.controller?.abort();
       showSetup("");
