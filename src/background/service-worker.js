@@ -629,11 +629,19 @@
 
   // ---------------------------------------------------------------- çeviri sözcüğü → kaynak sözcükler
 
-  // Yalnızca kaynak satırda gerçekten geçen parçalar kabul edilir: model uydurursa vurgulanmaz.
+  // Yalnızca kaynak satırda gerçekten geçen sözcükler kabul edilir: model uydurursa vurgulanmaz.
+  // Art arda geçmeyen ifade ("turn the volume down" için "turn down") sözcüklerine ayrılır.
   function sourceParts(parts, source) {
-    const plain = (t) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim()} `;
-    const hay = plain(source);
-    return stringList(parts, 4, LIMITS.alternative).filter((p) => plain(p).trim() && hay.includes(plain(p)));
+    const plain = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}']+/gu, " ").trim();
+    const hay = ` ${plain(source)} `;
+    const found = [];
+    for (const part of stringList(parts, 4, LIMITS.alternative)) {
+      const phrase = plain(part);
+      if (!phrase) continue;
+      if (hay.includes(` ${phrase} `)) found.push(part);
+      else found.push(...phrase.split(" ").filter((w) => hay.includes(` ${w} `)));
+    }
+    return found;
   }
 
   async function aiAlign(msg) {

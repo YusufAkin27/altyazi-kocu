@@ -40,7 +40,9 @@ function worker({ chat, models = ["gemma3:4b"], tags, fast = false }) {
         models = models.filter((name) => name !== body.model);
         return json(200, {});
       }
-      calls.chat.push({ body, input: JSON.parse(body.messages[1].content) });
+      let input = null; // eşleme istemi düz metindir
+      try { input = JSON.parse(body.messages[1].content); } catch { /* yoksay */ }
+      calls.chat.push({ body, input });
       return chat(body, calls.chat.length);
     }
   });
@@ -141,25 +143,31 @@ const align = {
   type: "aiAlign", from: "en", to: "tr", source: "Civil servants are taken care of",
   translation: "Memurlara bakılır", word: "Memurlara", index: 0
 };
-const parts = (list) => () => json(200, { message: { content: JSON.stringify({ parts: list }) } });
+const reply = (answer) => () => json(200, { message: { content: JSON.stringify({ answer }) } });
 
 test("Çevirideki sözcüğün kaynaktaki karşılığı modelden istenir ve önbelleğe girer", async () => {
-  const { send, calls } = worker({ chat: parts(["Civil servants"]) });
+  const { send, calls } = worker({ chat: reply("Civil servants") });
   assert.deepEqual([...(await send(align)).parts], ["Civil servants"]);
-  assert.equal(calls.chat[0].input.marked, "[[Memurlara]] bakılır");
+  assert.match(calls.chat[0].body.messages.at(-1).content, /\[\[Memurlara\]\] bakılır/);
   await send(align);
   assert.equal(calls.chat.length, 1);
 });
 
 test("Kaynak satırda geçmeyen parça vurgulanmaz", async () => {
-  const { send } = worker({ chat: parts(["officials"]) });
+  const { send } = worker({ chat: reply("officials") });
   const res = await send(align);
   assert.equal(res.ok, false);
   assert.equal(res.code, "ai-nomatch");
 });
 
 test("AI kurulu değilse nedenini söyler; sıra numarası tutmayan istek reddedilir", async () => {
-  const { send } = worker({ chat: parts([]), models: [] });
+  const { send } = worker({ chat: reply(""), models: [] });
   assert.equal((await send(align)).code, "ai-unavailable");
   assert.equal((await send({ ...align, index: 3 })).ok, false);
+});
+
+test("Art arda geçmeyen ifade sözcük sözcük vurgulanır", async () => {
+  const { send } = worker({ chat: reply("can turn down") });
+  const res = await send({ ...align, source: "Can you turn the volume down?", translation: "Sesi kısabilir misin?", word: "kısabilir", index: 5 });
+  assert.deepEqual([...res.parts], ["can", "turn", "down"]);
 });

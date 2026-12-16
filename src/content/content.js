@@ -2942,10 +2942,15 @@
 
     const seq = UI.alignSeq;
     span.classList.add("ak-tword--wait");
+    // model bellekte değilse ilk yanıt yarım dakikayı bulabilir: sessiz kalmasın
+    const slow = setTimeout(guard(() => {
+      if (seq === UI.alignSeq) toast("AI hazırlanıyor, ilk seferde yarım dakika sürebilir");
+    }), 3000);
     const res = await send({
       type: "aiAlign", source: Pure.flat(cue.text), translation: UI.transText,
       word: span.textContent, index: Number(span.dataset.index), from: fromLang(), to: S.settings.targetLang
     });
+    clearTimeout(slow);
     if (S.dead || seq !== UI.alignSeq || !span.isConnected) return;
     span.classList.remove("ak-tword--wait");
     if (!res || !res.ok || !Array.isArray(res.parts) || !markSourceParts(res.parts)) {
