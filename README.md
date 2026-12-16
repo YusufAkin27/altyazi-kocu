@@ -67,6 +67,7 @@ Bu sayfalar açık ve koyu temada çalışır; tema gezinmedeki düğmeden ya da
 | **R** | Bulanık çeviriyi aç (bulanık çeviri açıkken) |
 | **Sol tık** (kelimeye) | Kelimeyi çevir ve bilmediklerime ekle |
 | **Sağ tık** (kelimeye) | Kelimeyi yalnızca çevir; hiçbir şey kaydedilmez |
+| **Tık** (çevirideki sözcüğe) | O sözcüğün İngilizce satırdaki karşılığını vurgula (AI gerekir) |
 
 Kısayollar yalnızca altyazılı bir video algılandığında ve bir yazı alanına yazmıyorken çalışır; diğer sayfalarda bu tuşlara dokunulmaz.
 

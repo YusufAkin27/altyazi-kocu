@@ -136,3 +136,30 @@ test("Öbek cümle sonuna kadar uzar, harfsiz satırı atlar ve hazır satırda 
   assert.deepEqual(block.after, ["Next."]);
   assert.deepEqual(Pure.aiBlock(cues, 1, 2, (k) => k === 3).lines, ["I was"]);
 });
+
+const align = {
+  type: "aiAlign", from: "en", to: "tr", source: "Civil servants are taken care of",
+  translation: "Memurlara bakılır", word: "Memurlara", index: 0
+};
+const parts = (list) => () => json(200, { message: { content: JSON.stringify({ parts: list }) } });
+
+test("Çevirideki sözcüğün kaynaktaki karşılığı modelden istenir ve önbelleğe girer", async () => {
+  const { send, calls } = worker({ chat: parts(["Civil servants"]) });
+  assert.deepEqual([...(await send(align)).parts], ["Civil servants"]);
+  assert.equal(calls.chat[0].input.marked, "[[Memurlara]] bakılır");
+  await send(align);
+  assert.equal(calls.chat.length, 1);
+});
+
+test("Kaynak satırda geçmeyen parça vurgulanmaz", async () => {
+  const { send } = worker({ chat: parts(["officials"]) });
+  const res = await send(align);
+  assert.equal(res.ok, false);
+  assert.equal(res.code, "ai-nomatch");
+});
+
+test("AI kurulu değilse nedenini söyler; sıra numarası tutmayan istek reddedilir", async () => {
+  const { send } = worker({ chat: parts([]), models: [] });
+  assert.equal((await send(align)).code, "ai-unavailable");
+  assert.equal((await send({ ...align, index: 3 })).ok, false);
+});

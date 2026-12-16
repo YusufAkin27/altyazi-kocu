@@ -208,6 +208,37 @@
     }
   }
 
+  // Çevirideki bir sözcüğün kaynak satırdaki karşılığı. İstem service worker'da kurulur.
+  async function aiAlign(msg) {
+    if (typeof msg.system !== "string" || typeof msg.prompt !== "string") throw coded("ai-error", "bad-request");
+    if (!isLang(msg.lang)) throw coded("ai-unsupported-lang");
+    if (!("LanguageModel" in self)) throw coded("ai-unavailable");
+    const options = sessionOptions(baseLang(toBcp47(msg.lang)));
+    const status = await modelAvailability(options);
+    if (status !== "available") throw coded("ai-unavailable");
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), MAX_TIMEOUT_MS);
+    let session = null;
+    try {
+      session = await LanguageModel.create({
+        ...options,
+        initialPrompts: [{ role: "system", content: msg.system }],
+        signal: controller.signal
+      });
+      const raw = await session.prompt(msg.prompt, { responseConstraint: msg.schema, signal: controller.signal });
+      return { parts: JSON.parse(raw).parts };
+    } catch (err) {
+      if (controller.signal.aborted || err?.name === "AbortError") throw coded("ai-timeout");
+      if (err?.name === "NotSupportedError") throw coded("ai-unsupported-lang");
+      console.warn(LOG, err);
+      throw coded("ai-error", String(err?.message || err).slice(0, 200));
+    } finally {
+      clearTimeout(timer);
+      try { session?.destroy(); } catch { /* zaten yok edilmiş */ }
+    }
+  }
+
   async function aiWarm(msg) {
     if (!isLang(msg.lang)) return {};
     try {
@@ -494,7 +525,7 @@
 
   // ---------------------------------------------------------------- mesajlar + boşta kapanma
 
-  const handlers = { translate, aiWord, aiWarm, setupRun, setupStall, shutdown };
+  const handlers = { translate, aiWord, aiAlign, aiWarm, setupRun, setupStall, shutdown };
 
   async function handle(msg) {
     lastActivity = Date.now();

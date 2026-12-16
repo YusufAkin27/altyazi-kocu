@@ -2824,6 +2824,7 @@
     }
     S.shown = cue;
     S.revealed = false; // yeni cümle yine bulanık başlar
+    if (UI.sub) clearSourceMarks();
     if (UI.card && !Pure.sameCue(UI.card.cue, cue)) closeCard();
     render();
     scheduleTranslate();
@@ -2887,15 +2888,89 @@
         Pure.normalizeForMatch(entry.translation) === Pure.normalizeForMatch(entry.sentence);
       row.hidden = same || !entry.translation;
       row.classList.remove("ak-trans--pending");
-      UI.transRun.textContent = entry.translation;
+      setTranslationWords(entry.translation);
       row.lang = st.targetLang;
       placeSub(); // çeviri sonradan gelip kutuyu büyütür: taşınmış kutu yeniden sınırlanır
       return;
     }
     row.hidden = false;
-    UI.transRun.textContent = "";
+    setTranslationWords("");
     row.classList.add("ak-trans--pending");
     placeSub();
+  }
+
+  // Çeviri satırı da sözcük sözcük çizilir: tıklanan sözcüğün kaynaktaki karşılığı gösterilir.
+  // Metin değişmedikçe yeniden kurulmaz, yoksa vurgu her çizimde silinirdi.
+  function setTranslationWords(text) {
+    if (UI.transText === text && UI.transRun.textContent === text) return;
+    UI.transText = text;
+    clearSourceMarks();
+    const frag = document.createDocumentFragment();
+    let index = 0;
+    for (const tok of Pure.tokenize(text, getSegmenter())) {
+      if (tok.type === "br") {
+        frag.append(document.createElement("br"));
+      } else if (tok.type === "word") {
+        const span = el("span", "ak-tword", tok.text);
+        span.dataset.index = String(index);
+        span.title = "Orijinalde neresi?";
+        frag.append(span);
+      } else {
+        frag.append(document.createTextNode(tok.text));
+      }
+      index += tok.text.length;
+    }
+    UI.transRun.replaceChildren(frag);
+  }
+
+  function clearSourceMarks() {
+    UI.alignSeq = (UI.alignSeq || 0) + 1; // süren isteğin yanıtı artık uygulanmaz
+    for (const node of UI.sub.querySelectorAll(".ak-word--src, .ak-tword--on, .ak-tword--wait")) {
+      node.classList.remove("ak-word--src", "ak-tword--on", "ak-tword--wait");
+    }
+  }
+
+  async function alignWord(span) {
+    const cue = S.shown;
+    if (!cue) return;
+    const again = span.classList.contains("ak-tword--on");
+    clearSourceMarks();
+    if (again) return; // aynı sözcüğe ikinci tıklama vurguyu kaldırır
+    closeCard();
+    const v = S.video;
+    if (S.settings.pauseOnWordClick && v && !v.paused) pauseSafe(v);
+
+    const seq = UI.alignSeq;
+    span.classList.add("ak-tword--wait");
+    const res = await send({
+      type: "aiAlign", source: Pure.flat(cue.text), translation: UI.transText,
+      word: span.textContent, index: Number(span.dataset.index), from: fromLang(), to: S.settings.targetLang
+    });
+    if (S.dead || seq !== UI.alignSeq || !span.isConnected) return;
+    span.classList.remove("ak-tword--wait");
+    if (!res || !res.ok || !Array.isArray(res.parts) || !markSourceParts(res.parts)) {
+      toast((res && res.error) || "Karşılığı gösterilemedi");
+      return;
+    }
+    span.classList.add("ak-tword--on");
+  }
+
+  // Her parça, kaynak satırda art arda gelen sözcüklerle eşlenir.
+  function markSourceParts(parts) {
+    const spans = [...UI.orig.querySelectorAll(".ak-word")];
+    let found = false;
+    for (const part of parts) {
+      const ids = Pure.tokenize(part, getSegmenter())
+        .filter((t) => t.type === "word")
+        .map((t) => Pure.normalizeWordId(t.text));
+      if (!ids.length) continue;
+      const at = spans.findIndex((_, i) =>
+        ids.every((id, k) => spans[i + k]?.dataset.id === id && !spans[i + k].classList.contains("ak-word--src")));
+      if (at < 0) continue;
+      for (let k = 0; k < ids.length; k++) spans[at + k].classList.add("ak-word--src");
+      found = true;
+    }
+    return found;
   }
 
   function markWord(span, id) {
@@ -3038,6 +3113,12 @@
       }
       if (node.classList.contains("ak-word")) {
         openCard(node, true);
+        return;
+      }
+      if (node.classList.contains("ak-tword")) {
+        // bulanık çeviride ilk tıklama yalnızca açar (dokunmatik ekran)
+        if (S.settings.blurTranslation && !S.revealed) revealTranslation();
+        else alignWord(node).catch(report);
         return;
       }
       if (node.classList.contains("ak-card")) inCard = true;

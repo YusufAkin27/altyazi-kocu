@@ -627,6 +627,72 @@
     return { items, notice };
   }
 
+  // ---------------------------------------------------------------- çeviri sözcüğü → kaynak sözcükler
+
+  // Yalnızca kaynak satırda gerçekten geçen parçalar kabul edilir: model uydurursa vurgulanmaz.
+  function sourceParts(parts, source) {
+    const plain = (t) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim()} `;
+    const hay = plain(source);
+    return stringList(parts, 4, LIMITS.alternative).filter((p) => plain(p).trim() && hay.includes(plain(p)));
+  }
+
+  async function aiAlign(msg) {
+    const settings = await getSettings();
+    if (settings.enabled !== true) throw fail("Eklenti kapalı", "ai-disabled");
+    const source = readText(msg, "source", LIMITS.sentence).replace(/\s+/g, " ").trim();
+    const translation = readText(msg, "translation", LIMITS.sentence);
+    const word = readText(msg, "word", LIMITS.word);
+    const index = msg.index;
+    if (!Number.isInteger(index) || translation.slice(index, index + word.length) !== word) {
+      throw fail('Geçersiz istek: "index" hatalı');
+    }
+    const { to } = readLangs(msg);
+    let { from } = readLangs(msg);
+    if (from === "auto") from = langCode(settings.learnLang, DEFAULT_SETTINGS.learnLang);
+
+    await loadSession();
+    const key = `a|${from}|${to}|${source}\n${translation}\n${index}`;
+    const cached = cacheGet(key);
+    if (cached) return cached;
+
+    const args = { source, translation, word, index, from, to };
+    let parts = null;
+    let problem = "ai-unavailable";
+    if (localAi) {
+      try {
+        parts = await localAi.align(args);
+      } catch (err) {
+        if (err?.code !== "ai-offline" && err?.code !== "ai-no-model") problem = err?.code ?? "ai-failed";
+      }
+    }
+    // Yerel AI yoksa Chrome'un cihaz içi modeli (kullanıcı AI'yi açtıysa).
+    if (parts === null && settings.aiEnabled === true) {
+      try {
+        const res = await callOffscreen(
+          { type: "aiAlign", lang: from, timeoutMs: AI_GENERATION_LIMIT_MS, ...AKAiTranslate.alignRequest(args) },
+          AI_GENERATION_LIMIT_MS + 1000,
+          "ai-timeout"
+        );
+        if (res.ok === true) parts = res.parts;
+        else problem = res.code ?? "ai-failed";
+      } catch (err) {
+        problem = err?.code ?? "ai-failed";
+      }
+    }
+    if (parts === null) {
+      if (problem === "ai-unavailable" || problem === "ai-unsupported-lang") {
+        throw fail("Bunun için AI gerekli: Ayarlar > AI ve çeviri bölümünden kur", "ai-unavailable");
+      }
+      throw fail("AI yanıt veremedi, yeniden dene", "ai-failed");
+    }
+
+    const found = sourceParts(parts, source);
+    if (!found.length) throw fail("Bu sözcüğün karşılığı bu satırda bulunamadı", "ai-nomatch");
+    const result = { parts: found };
+    cacheSet(key, result);
+    return result;
+  }
+
   async function withLocalAi(run) {
     if (!localAi) throw fail("AI çeviri modülü yüklenemedi", "ai-failed");
     return run(localAi);
@@ -1568,6 +1634,7 @@
     lookup,
     aiWord,
     aiWarm,
+    aiAlign,
     aiSetupStart,
     aiSetupDownloadFailed,
     aiShutdown,
